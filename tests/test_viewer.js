@@ -1,0 +1,37 @@
+'use strict';
+// Run with `node test_viewer.js`; no packages. The preparation V8 harness can
+// supply VIEWER_SOURCE directly when Node is unavailable.
+const source = typeof require === 'function' ? require('fs').readFileSync(__dirname+'/../viewer.js','utf8') : VIEWER_SOURCE;
+new Function(source); // Parse the complete browser script, without a DOM.
+const core = source.split('// Browser application.')[0];
+const {parseNumbers, referenceChoices, completionProblem} = new Function(core+';return {parseNumbers,referenceChoices,completionProblem};')();
+function check(condition, message) { if (!condition) throw Error(message); }
+const catalog = {reference_bank:{cat:[{clip_id:'cat1'},{clip_id:'cat2'}],dog:[{clip_id:'dog1'}],pig:[{clip_id:'pig1'}]}};
+const item = {candidate_labels:['cat','dog','pig'],translation_raw:['dog','cat','pig']};
+const refs = referenceChoices(catalog,item);
+check(refs.length===4 && refs[2].clip_id==='dog1' && refs[3].number===4,'All alternatives and exact numbering');
+check(JSON.stringify(parseNumbers('1, 3-4 3',4))==='[1,3,4]','Ranges and deduplication');
+for (const invalid of ['0','5','3-1','1.5','1-999999999']) {
+  let rejected=false;try {parseNumbers(invalid,4);} catch (_) {rejected=true;} check(rejected,'Invalid number accepted: '+invalid);
+}
+check(!completionProblem(item,{matches:{1:'1-2'},flags:[]},refs,'Tester'),'Ordinary alternative match needs no judgement');
+check(!completionProblem(item,{matches:{0:'1-2',1:'1-2'},flags:[]},refs,'Tester'),'Several equivalents can share the same references');
+check(!!completionProblem(item,{matches:{},flags:[]},refs,'Tester'),'Empty match needs flag');
+check(!completionProblem(item,{matches:{},flags:['no_match']},refs,'Tester'),'Flagged empty match');
+check(!!completionProblem(item,{matches:{1:'1'},flags:[]},refs,'Tester'),'Partial group needs flag');
+check(!completionProblem(item,{matches:{1:'1'},flags:['partial_group']},refs,'Tester'),'Flagged partial group');
+check(!!completionProblem(item,{matches:{1:'1-3'},flags:[]},refs,'Tester'),'Multiple labels need flag');
+check(!completionProblem(item,{matches:{1:'1-3'},flags:['multiple_labels']},refs,'Tester'),'Flagged multiple labels');
+check(!!completionProblem(item,{matches:{1:'1-2'},flags:['no_match']},refs,'Tester'),'Contradictory no-match flag');
+if (typeof console !== 'undefined') console.log('PASS: viewer syntax, alternatives, numbers/ranges and completion checks');
+
+check(!completionProblem(item,{matches:{0:'1'},partial_matches:'2',flags:[]},refs,'Tester'),'Full/partial signer coverage needs no redundant group flag');
+check(!completionProblem(item,{matches:{},partial_matches:'1-2',flags:[]},refs,'Tester'),'Partial-only review is allowed');
+check(!!completionProblem(item,{matches:{0:'1'},partial_matches:'1',flags:[]},refs,'Tester'),'Full and partial evidence must be disjoint');
+check(!!completionProblem(item,{matches:{},partial_matches:'1',flags:['no_match']},refs,'Tester'),'No-match conflicts with partial evidence');
+
+const feedback = new Function(core+';return {warningDuration,conflictMessage};')();
+check(feedback.warningDuration('Enter reviewer name.')===1500,'Short warning duration');
+check(feedback.warningDuration(feedback.conflictMessage())>=8000,'Conflict instructions need reading time');
+check(feedback.warningDuration('long '.repeat(1000))===30000,'Long warning duration is bounded');
+check(feedback.conflictMessage().includes('Download batch backup before refreshing'),'Conflict message must protect pending edits');

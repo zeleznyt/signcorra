@@ -1,0 +1,83 @@
+# Architecture, evidence and development
+
+Read module docstrings first: [`catalog.py`](../catalog.py) specifies input/candidate behavior; [`server.py`](../server.py) specifies persistence and playback; [`remote.py`](../remote.py) specifies the optional trust boundary. Browser logic lives in [`viewer.js`](../viewer.js). Detailed examples supplement those source contracts rather than replacing them.
+
+## Components
+
+| Component | Responsibility |
+|---|---|
+| `catalog.py` | Validate manifests, namespace IDs, freeze candidate order/settings/hashes |
+| `merge.py` | Conservative semantic three-way planning; missing bases require explicit decisions |
+| `server.py` | Read-only media access, playback cache, HTTP ranges, validated durable decisions |
+| `viewer.js` / `viewer.html` | Review state, search, playback, status colors and browser-local reviewer preference |
+| `remote.py` | Optional tunnel-only sshd + HTTP lifecycle, shared connection file |
+| `scripts/connect.*` | Client frontend authentication separate from service identity |
+| `scripts/export_decisions.py` | Reviewed evidence export; never automatic relabelling |
+
+## State and provenance
+
+Catalog schema: `signcorra-catalog-v1`. Decision schema: `signcorra-decisions-v1`. Namespace IDs by resource. The catalog hash pins reference numbering; the server refuses another catalog's saved states. Config/project and manifest hashes prevent accidental candidate changes. Machine paths are private deployment configuration.
+
+A current batch snapshot includes raw UI `states`, resolved `decisions`, catalog hash, revision and save time. Whole-item matching preserves original source alternatives without assigning a video to one synonym automatically. Compatibility with per-equivalent state exists for deliberate migrations; do not infer that a whole-item selection validates every translation alternative.
+
+| Resolved field | Meaning |
+|---|---|
+| `item_matches` | Full-match video numbers and exact reference records |
+| `partial_matches` | Separate exact partial-correspondence evidence |
+| `accepted_groups` | Resource-qualified classes having full matches only |
+| `partial_groups` | Classes containing partial evidence; not accepted automatically |
+| `reference_judgements` | `match`, `partial_match`, `not_matched`, `unreviewed` for displayed/explicitly selected references |
+| `reference_scope`, `displayed_reference_ids` | What the reviewer was actually shown |
+| `needs_adjudication` | Partial evidence or item flags warrant later discussion |
+| `reviewer`, `reviewed_at` | Per-item attribution; original attribution survives another editor saving a batch |
+
+Reviewer preference belongs to the local browser. Batch last-editor metadata must never replace the active reviewer name. Editing evidence clears reviewed status; marking reviewed deliberately records the current reviewer. A reviewer label is self-reported, not authenticated identity.
+
+Server writes history before replacing current state; each write uses temporary files, fsync and atomic replacement. A crash can leave a newer history revision than current state, so the next revision uses the maximum history number. Never overwrite existing history to fill gaps. Older strict clients reject stale batch revisions. Current clients submit dirty clips with individual base revisions; independent edits merge, while same-clip differences are staged for recovery. One process owns a decisions directory through an advisory lock.
+
+CSV field semantics, snapshot freezing and export commands are in
+[Exports and reproducibility](EXPORTS.md). Raw JSON and the frozen catalog remain
+authoritative; CSV is not a restorable backup.
+
+## Candidate and sampling changes
+
+Exact label identity is the default search policy, not proof of signed-form equivalence. Optional normalization transforms lookup keys, never original text. Explicit candidate lists support external protocols. New manifests/candidate policy require new catalog files and a new decisions location. A migration must verify each item's full ordered reference-ID list, preserve original history, record old/new hashes and resolve any changed membership explicitly. Matching video numbers alone is insufficient evidence of a safe migration.
+
+Sampling uses stable first-record-per-group/speaker catalog order; it does not select the best-quality or linguistically most representative take. Repetitions omitted from the interface remain outside individual review claims. Missing speaker metadata groups under `unknown`; it does not prove one signer.
+
+## Media and cache
+
+Source files are never renamed or processed in place. The server indexes exact manifest-relative paths and refuses traversal/outside-root symlinks. Playback is video-only H264 CRF18/yuv420p, native dimensions/frame count, with explicit source-rate BWDIF only for flagged bff/tff input. Reference resources can carry interlacing fields too. Cache recipe, path, size, mtime and field order determine reuse; audits retain source/output hashes and commands. Cache reuse assumes unchanged metadata; do not change bytes while preserving size/mtime. There is no independent perceptual-equivalence guarantee from browser conversion.
+
+The browser preloads all displayed recordings paused. Synchronized start waits for loading/seeking and then calls play together, but browser rendering/network scheduling is not frame-locked. Search normalization is UI convenience and must not change frozen candidate generation.
+
+## Reproducible verification
+
+```bash
+python3 -B -m unittest discover -s tests -v
+node tests/test_viewer.js
+node tests/test_reviewer.js
+node tests/test_browser.js
+node tests/test_collaboration.js
+bash -n scripts/connect.sh examples/serve.pbs
+```
+
+Node is optional for the app, useful for JavaScript checks. Python tests use fake media and real loopback HTTP; they do not claim browser playback or a site's SSH authorization. The synthetic demo enables separate real conversion/HTTP testing. Perform the deployment smoke checks before claiming local/remote access works on a new site.
+
+## Paper and release evidence
+
+Freeze software version, catalog/input hashes, normalization, sampling, reviewer protocol, review coverage, uncertain/partial cases, adjudication policy and export checksums. Keep initial annotation/evaluation versions and record whether review was informed by observed model results. Visible labels mean this interface is not blinded. Complete candidate-set review is not proof of complete resource overlap. Benchmark scoring and expert decisions remain separate downstream policies.
+
+Publish only generic code, documentation and synthetic examples. Exclude real resource names/data, annotations, logs, paths, hostnames, usernames, key material and private research history. Review Git history as well as current files. Author/citation metadata is intentionally separate from operational identity; obtain approved authorship before release. No remote repository or publication is performed by this source tree.
+
+## Autosave and restore protocol
+
+POST /api/state/BATCH with merge=true, dirty states, and matching base_revisions opts into clip-level merging. Each clip retains the revision where its edits began, even if an acknowledgement for another clip arrives first. The server reconstructs the base from immutable history and compares canonical evidence, including full/partial/rejected choices, notes, flags and completed-review attribution. Numeric formatting and empty UI placeholders are ignored. No fields within a conflicting clip are silently combined.
+
+Safe clips save atomically; conflicting incoming work is staged under decisions/recovery/uploads/ and returned as a conflict list. Only those clips are paused in the client. Dirty-generation checks prevent an in-flight response clearing newer local changes. Browser journals use unique page/work IDs so later edits cannot overwrite a pre-refresh checkpoint. Older strict-save clients remain supported. A capability check prevents new patch clients from running against an old server.
+
+POST /api/recovery/preview accepts UTF-8 backup_text or an existing upload_sha256, pins the catalog and creates a durable preview token. Originals are preserved by SHA-256. Existing decision snapshots, pending-browser backups and version-3 pending patches are accepted when catalog/IDs validate. Previewing never changes annotations.
+
+POST /api/recovery/commit takes that token and explicit per-clip resolutions. It rejects a stale target revision. Server/backup choices preserve original attribution; manual combinations become drafts credited to the resolving editor. Commits record upload hash, token and resolutions in revision history. Repeated committed tokens are idempotent. Deferred uploads remain pending; GET /api/recovery/pending lists them. Recovery artifacts share the annotation directory's configured file mode and are private project data, not public source.
+
+Before applying a preview, the client also checks newer local edits. Editing during upload/commit cannot discard the newer draft. Draft editor fields are separate from completed-review attribution, so another batch editor does not take credit for an unchanged draft. This remains a trusted shared app, not a signed multi-party adjudication system.

@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+#PBS -N signcorra
+#PBS -l select=1:ncpus=4:mem=8gb
+#PBS -l walltime=24:00:00
+#PBS -j oe
+# Example only: adapt resource syntax, queue and software setup to your site.
+set -euo pipefail
+: "${SIGNCORRA_APP:?Set to the app directory}"
+: "${SIGNCORRA_CONFIG:?Set to the private config.json}"
+cd "$SIGNCORRA_APP"
+python3 -u remote.py --config "$SIGNCORRA_CONFIG"

@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+# Real deployments and results belong outside this tree.
+config.json
+project.json
+catalog.json
+connection.json
+cache/
+decisions/
+annotations/
+logs/
+private/
+*.log
+*.pem
+*_key

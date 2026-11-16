@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SignCorra</title>
+<style>
+[hidden]{
+  display:none!important
+}
+
+*{
+  box-sizing:border-box
+}
+body{
+  margin:0;font:16px system-ui,sans-serif;background:#eef2f3;color:#18333c
+}
+button,input,select,textarea{
+  font:inherit
+}
+button,select,input,textarea{
+  border:1px solid #a6b9c0;border-radius:5px;padding:.45rem;background:#fff;color:#18333c;color-scheme:light
+}
+button{
+  cursor:pointer
+}
+button:hover,button.active{
+  background:#d5e9ef
+}
+header{
+  padding:.8rem;background:#163e4e;color:white;display:flex;gap:.8rem;align-items:center;flex-wrap:wrap
+}
+header input{
+  width:10rem
+}
+nav{
+  padding:.7rem;display:flex;gap:.4rem;flex-wrap:wrap;align-items:center
+}
+main{
+  display:grid;grid-template-columns:minmax(280px,350px) 1fr;gap:1rem;padding:0 1rem 1rem
+}
+section{
+  background:white;padding:1rem;border-radius:8px;min-width:0
+}
+h1,h2,h3{
+  font-size:1.05rem;margin:.4rem 0 .8rem
+}
+.sticky{
+  align-self:start;position:sticky;top:.5rem;max-height:98vh;overflow:auto
+}
+video{
+  width:100%;max-height:280px;background:#16242b
+}
+#equivalents label{
+  display:block;margin:.8rem 0
+}
+#equivalents input{
+  width:100%;margin-top:.3rem
+}
+#equivalents label.active{
+  border-left:4px solid #197994;padding-left:.5rem
+}
+fieldset{
+  border:1px solid #b9cbd0;margin:.8rem 0
+}
+fieldset label{
+  display:block;font-size:.9rem;padding:.15rem
+}
+textarea{
+  width:100%;min-height:70px
+}
+article{
+  border:2px solid #bdcdd3;border-radius:6px;padding:.4rem;min-width:0
+}
+article.chosen{
+  border-color:#16824e;background:#effbf3
+}
+article strong,article small{
+  display:block;overflow-wrap:anywhere
+}
+article video{
+  max-height:220px
+}
+article button{
+  width:100%;font-size:.85rem
+}
+.grid{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:.6rem
+}
+.alternative-row{
+  border:1px solid #b9cbd0;border-radius:8px;padding:.8rem;margin:1rem 0
+}
+.alternative-row>h2{
+  font-size:1.15rem;color:#163e4e
+}
+.group{
+  border-top:1px solid #bdcdd3;padding:.8rem 0
+}
+.group h3{
+  display:flex;gap:.7rem;align-items:center;flex-wrap:wrap
+}
+.hint{
+  font-size:.88rem;line-height:1.4;color:#46616a
+}
+#status{
+  padding:.7rem;white-space:pre-wrap
+}
+#status.error{
+  background:#ffe5e6;color:#951a2f
+}
+.controls{
+  display:flex;gap:.7rem;align-items:center;flex-wrap:wrap
+}
+#clip-id{
+  font-size:.85rem;overflow-wrap:anywhere
+}
+#progress{
+  margin-left:auto
+}
+#assigned{
+  margin:.6rem 0;font-size:.85rem
+}
+@media(max-width:800px){
+  main{
+  grid-template-columns:1fr
+}
+.sticky{
+  position:static;max-height:none
+}
+.grid{
+  grid-template-columns:repeat(auto-fill,minmax(160px,1fr))
+}
+
+}
+
+
+.review-matched,.review-complete{
+  background:#e6f7ed!important;color:#134c2c!important;border-color:#249452!important
+}
+
+.review-rejected{
+  background:#ffebed!important;color:#84212d!important;border-color:#c94250!important
+}
+
+.review-flagged{
+  background:#fff9bd!important;color:#665000!important;border-color:#d5b300!important
+}
+
+.review-partial{
+  background:#ffdfad!important;color:#753e00!important;border-color:#c77813!important
+}
+
+article.review-matched,#source.review-matched{
+  box-shadow:0 0 10px #26a65b80
+}
+
+article.review-rejected,#source.review-rejected{
+  box-shadow:0 0 10px #d93b5280
+}
+
+article.review-flagged,#source.review-flagged{
+  box-shadow:0 0 10px #e2c00090
+}
+
+#source{
+  border:3px solid transparent;border-radius:6px;padding:3px
+}
+
+button.active{
+  outline:3px solid #245b85;outline-offset:1px
+}
+
+#batch-progress{
+  display:flex;gap:.5rem;flex-wrap:wrap;padding:.7rem 0
+}
+
+.batch-overview{
+  margin:.6rem 1rem
+}
+.status-legend{
+  display:flex;gap:.6rem;flex-wrap:wrap;margin:.6rem 1rem;font-size:.85rem
+}
+.status-legend span{
+  border:1px solid;padding:.25rem .5rem;border-radius:5px
+}
+
+
+#warning-overlay{
+  position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:clamp(2rem,10vw,12rem);background:#23333c65;backdrop-filter:blur(1px);color:#fff;font-size:clamp(1.25rem,2.5vw,2rem);font-weight:650;text-align:center;text-shadow:0 1px 3px #000;pointer-events:none;opacity:0;transition:opacity .2s ease
+}
+
+#warning-overlay.visible{
+  opacity:1
+}
+
+.warning-content{
+  position:relative;padding:1.5rem 3.5rem 1.5rem 1.5rem;max-width:900px
+}
+
+#warning-close{
+  position:absolute;right:0;top:0;font-size:2rem;line-height:1;padding:.3rem .6rem;background:#fff;color:#18333c;text-shadow:none
+}
+
+#warning-overlay.visible #warning-close{
+  pointer-events:auto
+}
+
+#search-results{
+  margin:.7rem 1rem;padding:.8rem;background:white;border:1px solid #b9cbd0;border-radius:6px;max-height:40vh;overflow:auto
+}
+#search-results button{
+  display:block;width:100%;text-align:left;margin:.4rem 0
+}
+
+#source-labels{
+  font-size:1.1rem;line-height:1.5
+}
+
+@media(prefers-reduced-motion:reduce){
+  #warning-overlay{
+  transition:none
+}
+
+}
+
+.video-actions{
+  display:flex;gap:.4rem;margin-top:.4rem
+}
+.video-actions button{
+  flex:1
+}
+.video-actions button[aria-pressed="true"][data-match]{
+  background:#bce7cb
+}
+.video-actions button[aria-pressed="true"][data-partial]{
+  background:#ffed83
+}
+
+
+.save-indicator{border-radius:5px;padding:.4rem .6rem;background:#fff;color:#18333c;font-weight:600}.save-indicator.saved{background:#c8eed5}.save-indicator.pending,.save-indicator.saving{background:#f5eac5}.save-indicator.error,.save-indicator.conflict{background:#ffd3d6;color:#721525}
+#recovery-panel{margin:1rem;border:2px solid #b88b28;max-height:75vh;overflow:auto}
+.recovery-row{border-top:1px solid #bdcdd3;padding:.8rem 0}.recovery-compare{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.recovery-compare pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f0f4f6;padding:.7rem}.recovery-manual{padding:.6rem;background:#f5f7f8}.recovery-manual table{width:100%;border-collapse:collapse}.recovery-manual td{padding:.3rem;border-bottom:1px solid #d0dce0}
+@media(max-width:800px){.recovery-compare{grid-template-columns:1fr}}
+</style>
+<header><strong>SignCorra <small id="app-version" title="Application version (separate from batch annotation revisions)">v0.2.1</small></strong><label>Batch <select id="batch"></select></label><label>Reviewer <input id="reviewer"></label><span id="save-indicator" title="Annotation revision for this batch; each saved change creates a history snapshot. This is separate from the app version." role="status" class="save-indicator">Loading…</span><button id="import-backup">Import batch backup</button><input id="backup-file" type="file" accept=".json,application/json" hidden><button id="recover-drafts">Recover drafts</button><button id="retry" title="Save pending changes to the server server">Save now</button><button id="export" aria-describedby="backup-help">Download batch backup (JSON)</button><label>Find sign <input id="search-sign" type="search" placeholder="Label or clip ID"></label><button id="search-button">Search</button></header>
+<p id="backup-help" class="hint" style="margin:.6rem 1rem">Changes save automatically on the server. Download batch backup saves an optional copy of this batch’s annotations to your computer; it contains no videos.</p>
+<details class="batch-overview" open><summary>Batch progress (saved decisions)</summary><div id="batch-progress"></div></details>
+<div class="status-legend"><span class="review-matched">✓ Matched / batch complete</span><span class="review-rejected">× Rejected</span><span class="review-flagged">⚑ Flagged</span><span class="review-partial">Batch partly complete</span></div>
+<div id="warning-overlay" role="alert" aria-live="assertive"><div class="warning-content"><span id="warning-message"></span><button id="warning-close" type="button" aria-label="Dismiss warning" title="Dismiss warning">×</button></div></div><div id="search-results" hidden></div>
+<div id="status" role="status">Connecting…</div>
+<section id="recovery-panel" hidden aria-label="Backup recovery"><div class="controls"><h2 id="recovery-title">Recovery</h2><button id="refresh-recovery">Refresh preview</button><button id="apply-recovery">Apply reviewed choices</button><button id="close-recovery">Continue annotating</button></div><div id="recovery-body"></div></section>
+<nav><button id="previous">Previous</button><span id="clips"></span><button id="next">Next</button><span id="progress"></span></nav>
+<main hidden id="main"><section class="sticky"><h1>Source clip</h1><div id="clip-id"></div><p id="clip-result" role="status"></p><div id="source"></div><h2 id="source-labels"></h2>
+<p class="hint">Original Original alternatives are shown together above. Match this clip to reference videos on the right.</p><div id="assigned"></div>
+<fieldset id="flags"><legend>Flag unexpected cases</legend></fieldset>
+<label>Notes <textarea id="notes"></textarea></label><button id="mark">Mark reviewed</button>
+</section><section><h2>Match reference videos to this Source clip</h2>
+<div class="controls"><label>Speed <select id="speed"><option value="1">1×</option><option value="0.75">0.75×</option><option value="0.5">0.5×</option></select></label><label><input id="loop" type="checkbox" checked> Loop</label><button id="play-start">Play all from start</button><button id="reset">Reset all to start</button><button id="play">Resume all</button><button id="pause">Pause all</button></div>
+<p id="playback-status" class="hint" role="status">Play all from start prepares every displayed video at time zero, then starts them together. First use may wait for video preparation.</p>
+<p class="hint">Match marks a confirmed correspondence (green). Partial match records a possible or variant correspondence for expert discussion (yellow), without accepting it as a full match. Click an active button again to clear it (red). Item flags do not change these choices.</p>
+<details><summary>Matching video numbers</summary><div id="equivalents"></div></details><p id="sampling-note" class="hint"></p><div id="groups"></div></section></main><script src="/viewer.js"></script>
+</html>

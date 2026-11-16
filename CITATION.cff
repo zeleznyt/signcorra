@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "Please cite SignCorra when using this tool. Paper citation will be added after publication."
+title: "SignCorra: Sign Correspondence Annotation Tool"
+authors:
+  - name: "SignCorra contributors"
+version: "0.2.1"
+license: MIT
+abstract: "A visual tool for recording full and partial correspondence between videos across dictionary-like sign-language resources."
+repository-code: "https://github.com/zeleznyt/signcorra"

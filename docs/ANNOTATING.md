@@ -1,0 +1,76 @@
+# Annotating
+
+1. Open the app and enter **your own reviewer name**. The browser remembers it across batches and reloads; it is never inferred from another reviewer's saved file.
+2. Open a source clip through batch navigation or **Search**. Search covers original alternatives, reference classes and IDs across all batches, ignoring diacritics for search only. Candidate matching uses the project's separately frozen normalization settings.
+3. All displayed videos load automatically **paused**. Wait for the readiness count. **Play all from start** prepares time zero before starting; synchronization is approximate, not frame-locked. Reset, pause, loop and speed controls apply across the page.
+4. Original source alternatives appear together beside one source video. Reference resources/classes have separate rows. Select individual recordings, not just label strings.
+5. Use the two per-video buttons below. Selection is saved automatically as a draft.
+6. Choose any item-level flags needed, add notes and **Mark reviewed**. Check **Saved on server** before closing or refreshing.
+
+| Choice | Color | Meaning |
+|---|---|---|
+| Match | Green | Reviewer accepts this exact video's correspondence |
+| Partial match | Yellow | Possible/variant correspondence needing later expert discussion |
+| Click an active button again | Red | Clear that correspondence |
+| Untouched video | Neutral until item completion | No individual positive choice |
+
+Match and partial match are mutually exclusive. A partial match is not converted into a full match, a numerical score or a label correction. Once an item is reviewed, unselected displayed references are recorded as not matched. Hidden repetitions are not implicitly reviewed. Item flags do not override per-video selections.
+
+A sampled view uses the first stable catalog recording for each resource/class/speaker. It represents those actual videos only, not every recording by that signer. Missing signer metadata is labelled `unknown` and does not establish a known signer identity.
+
+## Completion and warnings
+
+- With no full or partial choices, select **No matching videos**, **Uncertain** or **Video unusable**.
+- Full matches spanning several classes require the multiple-label flag.
+- Selecting only some signer references requires the partial-group flag if the remaining references have no partial-match judgement. The group flag is distinct from an individual **Partial match**.
+- Partial-only review can be completed; it remains flagged for adjudication.
+- Changing evidence after completion returns the item to draft.
+
+Warnings appear over the page, permit underlying interaction and can be closed with ×. Short messages fade after 1.5 seconds; longer messages stay for an estimated reading time (up to 30 seconds). Save failures also remain visible in the status line; dismissing a warning does not save pending edits.
+
+## Progress and collaboration
+
+Clip/search colors: green matched, red rejected, yellow flagged, neutral unfinished. Batch buttons show numbers only: green means every item is reviewed, orange-amber means some are reviewed, neutral means none are reviewed. A completed batch may contain any mix of outcomes. Batch progress uses saved state; drafts are not completion.
+
+Use distinct reviewer names. Different clips, including clips in the same batch, can be edited concurrently: autosave sends only changed clips and merges them against their original saved revisions. A conflict on one clip does not stop saving independent clips. Reviewer text is attribution, not an authenticated identity.
+
+The persistent badge distinguishes **Saving**, **Saved**, **Unsaved** and **Conflict**. A draft selection is saved even before Mark reviewed; only completion counts require that button. Transient network failures retry with a bounded backoff. Validation problems need correcting, and same-clip conflicts need resolution; neither is hidden as a successful save.
+
+### Restore a backup or pending draft
+
+1. Choose **Import batch backup**, select the downloaded JSON, and enter your own reviewer name. Existing saved and pending JSON backups are supported; CSV is an evidence export, not an import format.
+2. The app validates catalog/batch/video IDs and preserves the original upload on the server before displaying a preview. It does not change annotations yet.
+3. Inspect the original, current server and backup choices. Independent changes are ready to restore; unchanged backup entries cannot overwrite a newer saved decision.
+4. For a conflicting clip, choose **Keep current server**, **Use backup**, **Resolve video choices manually**, or **Defer**. Manual resolution provides individual full/partial/not-matched choices, flags and notes.
+5. Click **Apply reviewed choices**. The app rechecks the saved revision, writes a new revision and retains prior history. A stale preview must be refreshed and reviewed again.
+6. Manual combinations return to draft and must be reviewed again. Unchanged restored reviews retain their original reviewer attribution. Importing does not turn partial matches into accepted matches.
+
+If the original revision is unavailable, differing choices require an explicit decision. There is no last-writer-wins or automatic union of positive matches. Deferred cases remain available under **Recover drafts**; original uploads are retained even after restoration. Uploading/applying the same already-restored evidence does not duplicate it.
+
+### Live save conflicts and browser recovery
+
+When another reviewer changes the **same clip**, autosave keeps the saved version, stages your conflicting submission on the server, and retains your local draft. Use **Recover drafts → Review current pending edits / clip conflicts** to open the same comparison workflow. Other clips remain editable and save normally. If you change local evidence after opening a preview, refresh the preview before applying it.
+
+Pending changes are checkpointed in browser storage. After a refresh, **Recover drafts** offers those snapshots; a new editing session cannot overwrite an older unsaved checkpoint. Older browser snapshots may already be saved, so the preview checks their differences rather than blindly restoring them. Browser storage can be unavailable or cleared; downloaded backups and server-staged conflicts provide additional recovery routes. The save badge reports unavailable browser checkpoints.
+
+Do not refresh a page with unsaved work merely to remove a warning. Download a pending backup or use recovery first. Closing the overlay does not save or resolve the conflict. Tabs still running an older app version use stricter batch-wide revision protection; preserve pending work, then refresh to use clip-level merging.
+
+## Saving, backups and exports
+
+`decisions/0001.json` is the current batch snapshot. `decisions/history/0001/` retains each saved revision. Back up the complete decisions directory, including history and recovery uploads/previews. Normal resume reads the server; **Download batch backup (JSON)** is an optional local annotations-only copy, without videos. Restore is explicit and previewed; no downloaded file silently replaces shared decisions.
+
+A dropped tunnel does not stop the server. Keep the page open, reconnect on the same local port and use **Save now**. Download a pending backup before closing a page with unsaved work. Saved data survives a job restart only when its directory is persistent.
+
+For a reviewed-only evidence table:
+
+```bash
+python3 scripts/export_decisions.py --decisions /path/to/decisions --output review.csv
+```
+
+`--include-drafts` adds unfinished items. Export does not change source labels or define benchmark scores. Spreadsheet applications may interpret arbitrary notes as formulas; import CSV fields as text.
+
+## Export for analysis
+
+The in-app JSON download is a restorable batch backup. For a multi-batch CSV
+analysis view, use the separate [export guide](EXPORTS.md). CSV preserves full
+and partial judgements but cannot replace the JSON backups or revision history.
