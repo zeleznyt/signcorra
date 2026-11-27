@@ -49,6 +49,9 @@ h1,h2,h3{
 video{
   width:100%;max-height:280px;background:#16242b
 }
+#reference-summary{
+  font-size:1.4rem;font-weight:750;margin:.65rem 0;padding:.6rem .8rem;background:#e4eff3;border-left:4px solid #197994;border-radius:5px
+}
 #equivalents label{
   display:block;margin:.8rem 0
 }
@@ -254,7 +257,7 @@ button.active{
 <label>Notes <textarea id="notes"></textarea></label><button id="mark">Mark reviewed</button>
 </section><section><h2>Match reference videos to this Source clip</h2>
 <div class="controls"><label>Speed <select id="speed"><option value="1">1×</option><option value="0.75">0.75×</option><option value="0.5">0.5×</option></select></label><label><input id="loop" type="checkbox" checked> Loop</label><button id="play-start">Play all from start</button><button id="reset">Reset all to start</button><button id="play">Resume all</button><button id="pause">Pause all</button></div>
-<p id="playback-status" class="hint" role="status">Play all from start prepares every displayed video at time zero, then starts them together. First use may wait for video preparation.</p>
-<p class="hint">Match marks a confirmed correspondence (green). Partial match records a possible or variant correspondence for expert discussion (yellow), without accepting it as a full match. Click an active button again to clear it (red). Item flags do not change these choices.</p>
-<details><summary>Matching video numbers</summary><div id="equivalents"></div></details><p id="sampling-note" class="hint"></p><div id="groups"></div></section></main><script src="/viewer.js"></script>
+<p id="playback-status" class="hint" role="status">Preparing videos…</p>
+<p class="hint">Match = confirmed · Partial match = expert review · Click again to clear.</p>
+<div id="equivalents" hidden></div><p id="sampling-note" class="hint" hidden></p><p id="reference-summary"></p><div id="groups"></div></section></main><script src="/viewer.js"></script>
 </html>

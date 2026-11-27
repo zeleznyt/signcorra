@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show a prominent reference-version/video count and compact annotation guidance.
+
 - Give each project/service owner a stable SSH trust alias in Linux/WSL and
   PowerShell connectors, avoiding collisions when allocated nodes are reused.
 - Add explicit playback/audit cache file modes for shared service ownership.

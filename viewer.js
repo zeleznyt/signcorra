@@ -333,10 +333,11 @@ function render() {
   const target=document.createElement('p');target.textContent=clip.assigned_label?groupTitle(clip.assigned_label):'No prior target';details.append(summary,target);$('assigned').replaceChildren(details);
   $('source-labels').textContent=clip.translation_raw.join(' / ');
   $('equivalents').replaceChildren();
-  const numbersLabel=document.createElement('label'),numbersInput=document.createElement('input');
-  numbersLabel.textContent='Matching video numbers';numbersInput.id='equivalent-0';numbersInput.value=selectionNumbers(decision,refs.length).join(', ');numbersInput.placeholder='Use Toggle match, or enter numbers';
-  numbersInput.onchange=()=>{try{setSelection(new Set(parseNumbers(numbersInput.value,refs.length)));}catch(error){tell(error.message,true);}};
-  numbersLabel.append(numbersInput);$('equivalents').append(numbersLabel);
+  // Keep the internal selection mirror for save/control handlers; choices are
+  // edited through the per-video buttons rather than a second numeric UI.
+  const numbersInput=document.createElement('input');numbersInput.type='hidden';
+  numbersInput.id='equivalent-0';numbersInput.value=selectionNumbers(decision,refs.length).join(', ');
+  $('equivalents').append(numbersInput);
   $('flags').replaceChildren(); const legend=document.createElement('legend');legend.textContent='Flag unexpected cases';$('flags').append(legend);
   Object.entries(FLAG_LABELS).forEach(([key,text])=>{const label=document.createElement('label'), input=document.createElement('input');
     input.type='checkbox';input.checked=decision.flags.includes(key);input.onchange=()=>{decision.flags=input.checked?[...new Set([...decision.flags,key])]:decision.flags.filter(flag=>flag!==key);changed();};
@@ -344,11 +345,12 @@ function render() {
   $('notes').value=decision.notes;$('groups').replaceChildren();
   const displayed=sampledReferences(refs);
   const visibleNumbers=new Set(displayed.map(ref=>ref.number));
-  const hiddenSelected=Object.values(decision.matches).some(value=>{
-    try{return parseNumbers(value,refs.length).some(n=>!visibleNumbers.has(n));}catch(_){return false;}
-  });
-  $('sampling-note').textContent=(catalog.sampling==='all'?'All recordings. ':'One stable recording per resource/class/signer. Unknown signer IDs are not verified identities. ')+'Numbers retain their original IDs, so gaps are normal.'+
-    (hiddenSelected ? ' This saved item also selects repetitions from the earlier view. Those numbers remain preserved under Matching video numbers; clear a Reference class to replace them with the displayed references.' : '');
+  const hiddenSelected=[...selectionNumbers(decision,refs.length),...parseNumbers(decision.partial_matches || '',refs.length)]
+    .some(n=>!visibleNumbers.has(n));
+  $('sampling-note').hidden=!hiddenSelected;
+  $('sampling-note').textContent=hiddenSelected?'Saved choices include recordings hidden by this view; they remain preserved.':'';
+  const versions=clip.candidate_labels.length;
+  $('reference-summary').textContent=versions+' reference version'+(versions===1?'':'s')+' · '+displayed.length+' video'+(displayed.length===1?'':'s');
   function addGroup(container,label,row) {
     const members=displayed.filter(ref=>ref.label===label), group=document.createElement('div'), heading=document.createElement('h3'), select=document.createElement('button'), clear=document.createElement('button'), grid=document.createElement('div');
     group.className='group';grid.className='grid';heading.textContent=groupTitle(label)+' · '+members.length+' signer references';
@@ -659,11 +661,11 @@ async function preloadPageVideos() {
     const ready=waitForMedia(node,'canplaythrough',()=>node.readyState>=4);
     node.load();
     await ready;
-    if(request===playbackGeneration && node.isConnected){loaded++;status.textContent='Loading videos… '+loaded+' / '+videos.length+' ready. They remain paused.';}
+    if(request===playbackGeneration && node.isConnected){loaded++;status.textContent='Loading videos… '+loaded+' / '+videos.length;}
   }));
   if(request!==playbackGeneration || !videos.every(node=>node.isConnected))return;
   const failed=results.filter(result=>result.status==='rejected').length;
-  status.textContent=failed ? failed+' videos could not load. Use their individual controls to retry.' : 'All videos loaded and ready at the start. Use Play all from start when ready.';
+  status.textContent=failed ? failed+' videos could not load. Use their individual controls to retry.' : 'All videos ready · paused at start.';
 }
 async function resetVideos(videos,request) {
   videos.forEach(node=>{node.pause();node.muted=true;});
