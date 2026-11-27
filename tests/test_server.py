@@ -169,6 +169,7 @@ class ReviewTests(unittest.TestCase):
     def test_demand_conversion_recipe_audit_and_cache(self):
         calls = []
         probe = json.dumps({'streams': [{'width': 720, 'height': 576, 'nb_read_frames': '12'}]}).encode()
+        self.app.cache_mode = 0o660
         self.app.source['example']['interlaced'] = True
         self.app.source['example']['field_order'] = 'bff'
         def fake_run(command, **kwargs):
@@ -177,12 +178,19 @@ class ReviewTests(unittest.TestCase):
         with patch.object(server.subprocess, 'run', side_effect=fake_run), patch.object(server.subprocess, 'check_output', return_value=probe):
             path = self.app.video('source', 'example')
             self.assertEqual(self.app.video('source', 'example'), path)
+        self.assertEqual(path.stat().st_mode & 0o777, 0o660)
+        self.assertEqual(path.with_suffix('.json').stat().st_mode & 0o777, 0o660)
         self.assertEqual(len(calls), 1)
         self.assertIn('bwdif=mode=send_frame:parity=bff:deint=all', calls[0])
         self.assertIn('-vsync', calls[0])
         audit = json.loads(path.with_suffix('.json').read_text())
         self.assertEqual(audit['source_sha256'], server.digest(b'0123456789'))
         self.assertEqual(audit['encoded_sha256'], server.digest(b'encoded'))
+
+    def test_private_cache_default_and_unsafe_modes(self):
+        self.assertEqual(self.app.cache_mode, 0o600)
+        with self.assertRaisesRegex(ValueError, 'cache_file_mode'):
+            server.App(dict(self.config, cache_file_mode='0644'), self.root)
 
     def test_refuse_unknown_identity_and_changed_catalog(self):
         request = self.request()

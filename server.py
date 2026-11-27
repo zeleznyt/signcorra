@@ -252,6 +252,11 @@ class App:
         self.annotation_mode = int(str(config.get('annotation_file_mode', '0600')), 8)
         if self.annotation_mode not in (0o600, 0o640, 0o660):
             raise ValueError('annotation_file_mode must be 0600, 0640 or 0660')
+        # mkstemp intentionally starts owner-only. Publish playback/audit files
+        # using an explicit mode so another trusted service owner can reuse them.
+        self.cache_mode = int(str(config.get('cache_file_mode', '0600')), 8)
+        if self.cache_mode not in (0o600, 0o640, 0o660):
+            raise ValueError('cache_file_mode must be 0600, 0640 or 0660')
         self.ffmpeg = config.get('ffmpeg', 'ffmpeg')
         self.ffprobe = config.get('ffprobe', 'ffprobe')
         self.lock = threading.Lock()
@@ -551,7 +556,8 @@ class App:
                              'probe_source': original, 'probe_encoded': encoded,
                              'source_sha256': digest(source.read_bytes()),
                              'encoded_sha256': digest(Path(temporary).read_bytes())}
-                    atomic_json(target.with_suffix('.json'), audit)
+                    os.chmod(temporary, self.cache_mode)
+                    atomic_json(target.with_suffix('.json'), audit, self.cache_mode)
                     os.replace(temporary, target)
                 finally:
                     if os.path.exists(temporary):

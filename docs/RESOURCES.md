@@ -91,3 +91,14 @@ A reference dictionary can preserve several alternatives without duplicating a r
 ```
 
 Both exact alternatives retrieve the same resource-qualified class `source02::entry01`; the actual reference video occurs once in that group. Other recordings of the supplied class can share `class_id`. Different variants/senses should receive distinct supplied class IDs if you want separate rows. The app never infers that equal translations establish one signed-form class. This permits a dictionary resource to be a source in one project and a reference in another.
+
+## Shared playback cache
+
+`cache_file_mode` controls newly published MP4 playback files and their JSON audit
+files: `"0600"` (default, owner-only), `"0640"` (group read) or `"0660"` (group
+read/write). Set `"0660"` when trusted collaborators take turns running the
+service. Directory traversal, group ownership and inherited ACLs must also permit
+access; sharing the cache directory alone does not share owner-only files inside.
+The setting takes effect after restarting the server and does not change existing
+files. Existing cache files must be repaired by their owner/administrator, limited
+to the configured cache. Never broaden original-media or private-key permissions.

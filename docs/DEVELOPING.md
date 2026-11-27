@@ -81,3 +81,14 @@ POST /api/recovery/preview accepts UTF-8 backup_text or an existing upload_sha25
 POST /api/recovery/commit takes that token and explicit per-clip resolutions. It rejects a stale target revision. Server/backup choices preserve original attribution; manual combinations become drafts credited to the resolving editor. Commits record upload hash, token and resolutions in revision history. Repeated committed tokens are idempotent. Deferred uploads remain pending; GET /api/recovery/pending lists them. Recovery artifacts share the annotation directory's configured file mode and are private project data, not public source.
 
 Before applying a preview, the client also checks newer local edits. Editing during upload/commit cannot discard the newer draft. Draft editor fields are separate from completed-review attribution, so another batch editor does not take credit for an unchanged draft. This remains a trusted shared app, not a signed multi-party adjudication system.
+
+
+Playback permissions: `tempfile.mkstemp` starts private regardless of directory
+setgid/default permissions. Before publication, `App.video` applies the explicit
+`cache_file_mode` to the encoded temporary file and to its atomic audit JSON.
+This is independent of `annotation_file_mode`. No server startup chmods existing
+files or another owner's artifacts. Administrators handle pre-existing caches.
+Connector trust aliases use UTF-8 bytes of `frontend + "\n" + endpoint + "\n" +
+service_user`, with a lowercase SHA-256 hex suffix after `signcorra-`. Do not
+include job/node IDs or the fingerprint itself: those would respectively cause
+needless identity churn or silently create a new identity after a key change.

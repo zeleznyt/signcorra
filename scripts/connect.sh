@@ -21,6 +21,15 @@ for key in ("http_port","ssh_port"):
 for key in ("host","service_user","http_port","ssh_port","host_key_fingerprint"): print(c[key])' "$metadata")"
 settings=()
 while IFS= read -r value; do settings+=("$value"); done <<< "$values"
+# Hostnames/ports are recycled by allocated jobs; host keys belong to a
+# project/service owner. Keep trust stable across nodes and distinct per owner.
+# The frontend SSH connection is still checked under its ordinary hostname.
+host_alias=$(python3 - "$frontend" "$endpoint" "${settings[1]}" <<'PYALIAS'
+import hashlib,sys
+print('signcorra-'+hashlib.sha256('\n'.join(sys.argv[1:]).encode('utf-8')).hexdigest())
+PYALIAS
+)
+echo "Private SSH identity: $host_alias (service owner ${settings[1]})"
 echo "Verify the private server fingerprint: ${settings[4]}"
 echo "Connecting… Complete any SSH prompts. Waiting for the app readiness check."
 # SSH's LocalCommand runs synchronously before its forwarding loop. Start a
@@ -49,6 +58,6 @@ PYPROBE
 )
 local_command="python3 -u -c \"import base64;exec(base64.b64decode('$probe'))\" &"
 exec ssh "${identity[@]}" -N -T -J "$frontend" -p "${settings[3]}" \
-    -o PermitLocalCommand=yes -o "LocalCommand=$local_command" \
+    -o "HostKeyAlias=$host_alias" -o PermitLocalCommand=yes -o "LocalCommand=$local_command" \
     -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
     -L "127.0.0.1:$local_port:127.0.0.1:${settings[2]}" "${settings[1]}@${settings[0]}"

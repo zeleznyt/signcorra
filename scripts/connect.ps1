@@ -16,6 +16,15 @@ if ($LASTEXITCODE -ne 0) { throw "Cannot read connection file. Check your fronte
 $c = ($raw -join "`n") | ConvertFrom-Json
 if ($c.host -notmatch '^[a-zA-Z0-9.-]+$' -or $c.service_user -notmatch '^[a-zA-Z0-9_-]+$') { throw "Invalid endpoint identity" }
 foreach ($port in @($c.http_port,$c.ssh_port)) { if ($port -notmatch '^\d+$' -or [int]$port -lt 1024 -or [int]$port -gt 65535) { throw "Invalid endpoint port" } }
+# Match connect.sh: scope trust to frontend/project/service owner, not a
+# recycled compute-node hostname. Ordinary frontend SSH checking is unchanged.
+$aliasInput = $Frontend + "`n" + $Endpoint + "`n" + $c.service_user
+$hasher = [Security.Cryptography.SHA256]::Create()
+try {
+    $aliasHash = ($hasher.ComputeHash([Text.Encoding]::UTF8.GetBytes($aliasInput)) | ForEach-Object { $_.ToString('x2') }) -join ''
+} finally { $hasher.Dispose() }
+$hostAlias = 'signcorra-' + $aliasHash
+Write-Host "Private SSH identity: $hostAlias (service owner $($c.service_user))"
 Write-Host "Verify the private server fingerprint: $($c.host_key_fingerprint)"
 Write-Host "Connecting... Complete any SSH prompts. Waiting for the app readiness check."
 # Run the bounded probe only after authentication. It must be asynchronous:
@@ -39,5 +48,5 @@ Write-Host ("SSH connected, but the app readiness check timed out. Check the ser
 $probe = $probe.Replace('__PORT__', [string]$LocalPort)
 $encodedProbe = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($probe))
 $localCommand = "cmd.exe /c start /b powershell.exe -NoProfile -EncodedCommand $encodedProbe"
-& ssh @identity -N -T -J $Frontend -p $c.ssh_port -o PermitLocalCommand=yes -o "LocalCommand=$localCommand" -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -L "127.0.0.1:${LocalPort}:127.0.0.1:$($c.http_port)" "$($c.service_user)@$($c.host)"
+& ssh @identity -N -T -J $Frontend -p $c.ssh_port -o "HostKeyAlias=$hostAlias" -o PermitLocalCommand=yes -o "LocalCommand=$localCommand" -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -L "127.0.0.1:${LocalPort}:127.0.0.1:$($c.http_port)" "$($c.service_user)@$($c.host)"
 if ($LASTEXITCODE -ne 0) { throw "SSH tunnel exited with code $LASTEXITCODE" }

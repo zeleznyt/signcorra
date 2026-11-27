@@ -42,7 +42,7 @@ Configure `remote` in the server file:
 }
 ```
 
-Each value is relative to the server config unless absolute. Add reviewers' **public** key lines to the shared `authorized_keys` file. Never copy their private keys. Use `service-private/{user}` so the launcher creates a distinct owner-private directory for each service account (mode 0700). The shared bridge lock is acquired before any private directory is accessed; a duplicate job exits with an already-running message. The launcher refuses unsafe private-directory access. Do not make one account’s private directory group-readable to let someone else start a job. A different service owner generates a different server host key; verify the new fingerprint rather than bypassing a host-key warning.
+Each value is relative to the server config unless absolute. Add reviewers' **public** key lines to the shared `authorized_keys` file. Never copy their private keys. Use `service-private/{user}` so the launcher creates a distinct owner-private directory for each service account (mode 0700). The shared bridge lock is acquired before any private directory is accessed; a duplicate job exits with an already-running message. The launcher refuses unsafe private-directory access. For alternating service owners, configure shared cache files as described in [Resources](RESOURCES.md#shared-playback-cache). Do not make one account’s private directory group-readable to let someone else start a job. A different service owner generates a different server host key; verify the new fingerprint rather than bypassing a host-key warning.
 
 Start on a host permitted to serve media:
 
@@ -102,3 +102,21 @@ Before a real session, verify source filenames, an ordinary clip, an interlaced 
 | Same clip changed elsewhere | Use Recover drafts to preview and resolve; independent clips can keep saving |
 
 After a connector update, download the new local script again; refreshing the browser updates only the web interface, not your local connector. The readiness probe is started asynchronously by OpenSSH LocalCommand after authentication so it does not block the SSH forwarding loop.
+
+
+## SSH identity when service owners alternate
+
+Current connectors set `HostKeyAlias` from a SHA-256 hash of frontend login,
+endpoint path and service username. Linux/WSL and PowerShell use the same algorithm.
+A service owner's host key is therefore remembered separately for each project,
+independently of which allocated node hosts it. The first connection for each
+identity still requires fingerprint verification. An unexpected replacement of
+that same owner's key still triggers OpenSSH's changed-key protection. Frontend
+host checking remains unchanged; strict checking is never disabled.
+
+After upgrading an older connector, download it again. Its first alias-based
+connection prompts once even if the old node/port key was previously trusted.
+Compare the fingerprint with the shared connection metadata obtained through the
+trusted frontend. Old node/port entries may remain; the updated connector does
+not use them for the app endpoint. Removing one explicit old `[host]:port` entry
+does not remove other hosts, ports, or your personal authentication key.
