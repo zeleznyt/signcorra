@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/linked_teal_video_frames.png" alt="SignCorra logo" width="192">
+</p>
+
 # SignCorra
 
 **Sign Correspondence Annotation Tool** · v0.2.1

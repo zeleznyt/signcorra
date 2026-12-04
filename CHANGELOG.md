@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Display the approved logo in the README and serve the same PNG as a tab icon.
+
 - Dismiss warning overlays immediately on an outside click without blocking the
   underlying action or clearing persistent save-error status.
 

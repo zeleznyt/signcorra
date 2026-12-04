@@ -628,7 +628,8 @@ class Handler(BaseHTTPRequestHandler):
                     raise KeyError(kind)
                 return self.file_response(app.video(kind, clip), 'video/mp4', ranges=True)
             static = {'/': ('viewer.html', 'text/html; charset=utf-8'),
-                      '/viewer.js': ('viewer.js', 'text/javascript; charset=utf-8')}
+                      '/viewer.js': ('viewer.js', 'text/javascript; charset=utf-8'),
+                      '/favicon.png': ('docs/linked_teal_video_frames.png', 'image/png')}
             filename, mime = static[path]
             self.file_response(app.bundle / filename, mime)
         except (KeyError, ValueError) as error:
