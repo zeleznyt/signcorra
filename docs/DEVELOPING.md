@@ -133,7 +133,7 @@ main thread with a visible foreground owner; cancellation does not close or repl
 the active project. Native focus still needs a real Windows check.
 
 Optional isolated browser verification uses requirements-browser.txt and
-scripts/smoke_browser.py. CI installs Chromium in its disposable runner and uses
+scripts/smoke_browser.py. CI uses the hosted runner's existing Google Chrome and uses
 only the synthetic playback fixture. It checks actual H264 playback, layouts,
 per-reference edits, mode/project switching, export and shutdown, and retains
 synthetic screenshots. Playwright is not needed to run SignCorra. Native binary

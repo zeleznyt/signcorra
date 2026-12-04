@@ -1,5 +1,6 @@
 """Real Chromium check of prepared-review layouts, playback and shutdown.
 
+Uses an existing Google Chrome installation; downloads no browser/media toolchain.
 Run with optional requirements-browser.txt dependencies in an isolated CI/test
 environment. The normal application has no Playwright/browser install dependency.
 The sole media fixture is an intentionally generated moving test pattern.
@@ -46,7 +47,7 @@ def main():
         errors=[]
         try:
             with sync_playwright() as playwright:
-                browser=playwright.chromium.launch()
+                browser=playwright.chromium.launch(channel='chrome')
                 context=browser.new_context(viewport={'width':1400,'height':1000},accept_downloads=True)
                 page=context.new_page()
                 page.on('pageerror',lambda error:errors.append(str(error)))
