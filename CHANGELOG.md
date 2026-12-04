@@ -2,8 +2,11 @@
 
 ## Unreleased
 
+- Present overall progress as color-underlined counts for annotated/total, matched,
+  flagged, rejected and missing; green tilde clips count as matched.
+
 - Keep reviewed source clips green when any reference fully matches; use `~`
-  for matched subsets or unresolved issues and count expert cases independently.
+  for matched subsets or unresolved issues while preserving expert-review requirements separately.
 
 - Treat a confirmed subset of matching signer videos as a completed outcome,
   separate from per-video partial matches and expert-review flags; interpret

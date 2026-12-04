@@ -115,7 +115,6 @@ let catalog, batch, items, states = {}, reviewer = loadReviewerPreference(), rev
 const batchProgress = {};
 const clipStatuses = {};
 const clipMarkers = {};
-const batchFlagged = {};
 let playbackGeneration = 0;
 let generation = 0, savedGeneration = 0, saving = null, timer, conflict = false;
 let dirtyClips={},clipBases={},blockedClips=new Set(),retryTimer,retryDelay=1000;
@@ -254,7 +253,6 @@ function updateBatchProgress(name,savedStates) {
   batchProgress[name]=catalog.batches[name].filter(clip=>savedStates[clip.clip_id]?.reviewed).length;
   clipStatuses[name]=Object.fromEntries(catalog.batches[name].map(clip=>[clip.clip_id,reviewStatus(savedStates[clip.clip_id])]));
   clipMarkers[name]=Object.fromEntries(catalog.batches[name].map(clip=>[clip.clip_id,reviewMarker(savedStates[clip.clip_id])]));
-  batchFlagged[name]=catalog.batches[name].filter(clip=>needsExpertReview(savedStates[clip.clip_id])).length;
   paintSearchResults();
   renderBatchProgress();
 }
@@ -266,13 +264,16 @@ function renderOverallProgress() {
     $('overall-progress').textContent='Loading overall progress… '+loaded.length+' / '+names.length+' batches';
     return;
   }
-  let total=0,annotated=0,flagged=0;
-  names.forEach(name=>{flagged+=batchFlagged[name] || 0;catalog.batches[name].forEach(clip=>{
-    total++;
-    const status=clipStatuses[name][clip.clip_id];
-    if(status!=='pending')annotated++;
-  });});
-  $('overall-progress').textContent='Annotated: '+annotated+' / '+total+' · Flagged: '+flagged+' · Remaining: '+(total-annotated);
+  const counts={matched:0,flagged:0,rejected:0,pending:0};
+  names.forEach(name=>catalog.batches[name].forEach(clip=>counts[clipStatuses[name][clip.clip_id] || 'pending']++));
+  const annotated=counts.matched+counts.flagged+counts.rejected,total=annotated+counts.pending;
+  $('overall-progress').replaceChildren();
+  [['annotated','Annotated',annotated+' / '+total],['matched','Matched',counts.matched],
+   ['flagged','Flagged',counts.flagged],['rejected','Rejected',counts.rejected],['pending','Missing',counts.pending]].forEach(([kind,label,value])=>{
+    const tile=document.createElement('span'),caption=document.createElement('span'),number=document.createElement('strong');
+    tile.className='progress-metric '+kind;caption.textContent=label;number.textContent=value;
+    tile.append(caption,number);$('overall-progress').append(tile);
+  });
 }
 function renderBatchProgress() {
   $('batch-progress').replaceChildren();

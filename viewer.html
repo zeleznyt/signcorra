@@ -50,8 +50,15 @@ video{
   width:100%;max-height:280px;background:#16242b
 }
 #overall-progress{
-  margin:.6rem 1rem;padding:.65rem .8rem;background:#fff;border-radius:6px;font-size:1.1rem;font-weight:650
+  margin:.6rem 1rem;padding:.65rem .8rem;background:#fff;border-radius:6px;display:flex;flex-wrap:wrap;gap:.7rem 1.5rem;align-items:center
 }
+.progress-metric{display:flex;flex-direction:column;gap:.15rem;min-width:5rem}
+.progress-metric>span{font-size:.85rem}
+.progress-metric>strong{font-size:1.25rem;border-bottom:4px solid #163e4e;padding-bottom:.2rem}
+.progress-metric.matched>strong{border-color:#27934d}
+.progress-metric.flagged>strong{border-color:#ddb72c}
+.progress-metric.rejected>strong{border-color:#cb3648}
+.progress-metric.pending>strong{border-color:#929ba2}
 #reference-summary{
   font-size:1.4rem;font-weight:750;margin:.65rem 0;padding:.6rem .8rem;background:#e4eff3;border-left:4px solid #197994;border-radius:5px
 }
@@ -248,7 +255,7 @@ button.active{
 </style>
 <header><strong>SignCorra <small id="app-version" title="Application version (separate from batch annotation revisions)">v0.2.1</small></strong><label>Batch <select id="batch"></select></label><label>Reviewer <input id="reviewer"></label><span id="save-indicator" title="Annotation revision for this batch; each saved change creates a history snapshot. This is separate from the app version." role="status" class="save-indicator">Loading…</span><button id="import-backup">Import batch backup</button><input id="backup-file" type="file" accept=".json,application/json" hidden><button id="recover-drafts">Recover drafts</button><button id="retry" title="Save pending changes to the server server">Save now</button><button id="export" aria-describedby="backup-help">Download batch backup (JSON)</button><label>Find sign <input id="search-sign" type="search" placeholder="Label or clip ID"></label><button id="search-button">Search</button></header>
 <p id="backup-help" class="hint" style="margin:.6rem 1rem">Changes save automatically on the server. Download batch backup saves an optional copy of this batch’s annotations to your computer; it contains no videos.</p>
-<div id="overall-progress" role="status" title="Saved source videos across all batches. Flagged videos are included in annotated. Drafts count as remaining.">Loading overall progress…</div>
+<div id="overall-progress" role="status" title="Saved source videos across all batches, grouped by displayed color. Annotated = matched + flagged + rejected. Green tilde clips count as matched; unfinished drafts count as missing.">Loading overall progress…</div>
 <details class="batch-overview" open><summary>Batch progress (saved decisions)</summary><div id="batch-progress"></div></details>
 <div class="status-legend"><span class="review-matched">✓ Matched · ~ Matched subset / issues</span><span class="review-rejected">× Rejected</span><span class="review-flagged">⚑ Flagged</span><span class="review-partial">Batch partly complete</span></div>
 <div id="warning-overlay" role="alert" aria-live="assertive"><div class="warning-content"><span id="warning-message"></span><button id="warning-close" type="button" aria-label="Dismiss warning" title="Dismiss warning">×</button></div></div><div id="search-results" hidden></div>
