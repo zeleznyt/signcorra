@@ -32,7 +32,7 @@ from urllib.parse import urlsplit, parse_qs
 import webbrowser
 from client_state import ClientState
 from file_lock import FileLock
-from portable import ReviewProject, atomic, now
+from portable import ReviewProject, atomic, now, validate_manifest
 
 HERE = Path(__file__).resolve().parent
 
@@ -57,6 +57,8 @@ class Workspace:
 
     def open(self, path):
         with self.lock:
+            if not isinstance(path, (str, Path)):
+                raise ValueError('Choose a project folder or project.json')
             path = Path(path).resolve()
             if path.is_dir():
                 path = path/'project/project.json'
@@ -64,6 +66,7 @@ class Workspace:
                 return self.project.data()
             if not path.is_file():
                 raise ValueError('Project file not found. Locate the complete review folder.')
+            validate_manifest(json.loads(path.read_text(encoding='utf-8')))
             held = FileLock(path.parent/'runtime.lock')
             held.__enter__()
             try:

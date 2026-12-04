@@ -85,6 +85,8 @@ def safe_media(root, relative):
 
 
 def validate_manifest(manifest):
+    if not isinstance(manifest, dict):
+        raise ValueError('Choose a SignCorra project.json file')
     if manifest.get('schema') != SCHEMA or manifest.get('project_id') != project_id(manifest):
         raise ValueError('Review project identity is invalid')
     pairs = manifest.get('pairs')
@@ -93,6 +95,8 @@ def validate_manifest(manifest):
         raise ValueError('Project needs assigned comparisons and media')
     seen = set()
     for pair in pairs:
+        if not isinstance(pair, dict):
+            raise ValueError('Invalid comparison record')
         if pair.get('id') != pair_id(pair.get('source'), pair.get('reference')) or pair['id'] in seen:
             raise ValueError('Duplicate or invalid comparison identity')
         seen.add(pair['id'])
@@ -101,6 +105,8 @@ def validate_manifest(manifest):
         if type(pair.get('number')) is not int or pair['number'] < 1:
             raise ValueError('Original reference number is required')
     for record in media.values():
+        if not isinstance(record, dict):
+            raise ValueError('Invalid media record')
         safe_media(Path.cwd(), record['file'])
         if type(record.get('bytes')) is not int or record['bytes'] < 0:
             raise ValueError('Invalid media size')
@@ -140,6 +146,8 @@ def build_review(catalog, payloads, media_provider, output, *, title='Expert rev
     if len(catalog_hashes) != 1:
         raise ValueError('Use one frozen catalog')
     all_items = [(batch, item) for batch, items in catalog['batches'].items() for item in items]
+    if set(states)-{item['clip_id'] for _, item in all_items}:
+        raise ValueError('Snapshot contains unknown source IDs')
     if not allow_incomplete and any(not states.get(item['clip_id'], {}).get('reviewed') for _, item in all_items):
         raise ValueError('Finish annotation before creating the final expert package')
     pairs = []
@@ -206,6 +214,8 @@ def build_review(catalog, payloads, media_provider, output, *, title='Expert rev
 
 def validate_results(manifest, value):
     validate_manifest(manifest)
+    if not isinstance(value, dict):
+        raise ValueError('Choose a final expert results JSON file')
     if value.get('schema') != RESULT_SCHEMA or value.get('project_id') != manifest['project_id'] or value.get('catalog_sha256') != manifest['catalog_sha256']:
         raise ValueError('Results belong to a different project/catalog')
     assigned = {p['id']: p for p in manifest['pairs']}
@@ -213,6 +223,8 @@ def validate_results(manifest, value):
     if value.get('final') is not True or not isinstance(records, dict) or set(records) != set(assigned):
         raise ValueError('Final results must cover exactly the assigned comparisons')
     for identity, review in records.items():
+        if not isinstance(review, dict):
+            raise ValueError('Invalid expert review record')
         if review.get('decision') not in ('yes', 'no'):
             raise ValueError('Every comparison needs YES or NO')
         if not isinstance(review.get('comment'), str) or len(review['comment']) > 10000:
@@ -247,6 +259,8 @@ class ReviewProject:
 
     def save(self, request):
         with self.lock:
+            if not isinstance(request, dict) or type(request.get('revision')) is not int or not isinstance(request.get('preferences', {}), dict):
+                raise ValueError('Invalid save request')
             if request.get('revision') != self.progress['revision']:
                 raise ValueError('Another tab saved this project. Reload before continuing; your latest edit was not saved.')
             proposed = copy.deepcopy(self.progress)
@@ -266,7 +280,7 @@ class ReviewProject:
                 proposed['preferences'][key] = value
             if 'pair' in request:
                 identity = request['pair']
-                if identity not in self.pairs:
+                if not isinstance(identity, str) or identity not in self.pairs:
                     raise ValueError('Comparison is outside this assignment')
                 decision = request.get('decision')
                 if decision not in (None, 'yes', 'no'):
@@ -286,7 +300,9 @@ class ReviewProject:
                 proposed['reviews'][identity] = old if same and old else {'decision': decision, 'comment': comment, 'reviewer': reviewer, 'reviewed_at': now() if decision else None}
             if proposed == self.progress:
                 return copy.deepcopy(self.progress)
-            proposed['revision'] += 1
+            history = self.path.parent/'history'
+            existing = [int(p.stem) for p in history.glob('*.json') if p.stem.isdigit()]
+            proposed['revision'] = max([proposed['revision']]+existing)+1
             atomic(self.path.parent/'history'/('{:08d}.json'.format(proposed['revision'])), proposed)
             atomic(self.progress_path, proposed)
             self.progress = proposed

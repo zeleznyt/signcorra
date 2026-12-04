@@ -80,7 +80,17 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(home['last_project'],str(self.path.resolve()))
         self.assertEqual(self.request('/api/open',{'path':str(self.root/'missing/project.json')})[0].status,400)
         self.assertFalse((self.root/'missing').exists())
-        self.assertEqual(self.workspace.project.path,self.path)
+        self.assertEqual(self.workspace.project.path,self.path.resolve())
+
+    def test_malformed_requests_do_not_modify_a_project(self):
+        self.login()
+        original=self.workspace.project.data()
+        for body in ({'revision':0,'preferences':[]},{'revision':0,'pair':[],'decision':'yes'}):
+            self.assertEqual(self.request('/api/save',body)[0].status,400)
+        self.assertEqual(self.workspace.project.data(),original)
+        wrong=self.root/'wrong.json';wrong.write_text('[]')
+        self.assertEqual(self.request('/api/open',{'path':str(wrong)})[0].status,400)
+        self.assertFalse((wrong.parent/'runtime.lock').exists())
 
     def test_connection_username_saved_without_secrets(self):
         state=ClientState(self.root/'profile.json')

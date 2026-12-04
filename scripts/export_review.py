@@ -37,7 +37,12 @@ def export(config_path, output, runtime=None, other_issues='error', allow_incomp
     for batch in app.catalog['batches']:
         p=app.state_dir/(batch+'.json')
         if p.exists():
-            raw=p.read_bytes();payloads.append(json.loads(raw));snapshots[p]=hashlib.sha256(raw).hexdigest()
+            raw=p.read_bytes();payload=json.loads(raw)
+            if payload.get('catalog_sha256')!=app.catalog_hash or payload.get('batch')!=batch:
+                raise ValueError('Snapshot/catalog identity mismatch: '+batch)
+            if set(payload.get('states',{}))-{i['clip_id'] for i in app.catalog['batches'][batch]}:
+                raise ValueError('Snapshot contains source IDs outside its batch')
+            payloads.append(payload);snapshots[p]=hashlib.sha256(raw).hexdigest()
     output.parent.mkdir(parents=True,exist_ok=True)
     staging=Path(tempfile.mkdtemp(prefix='.SignCorra-export-',dir=output.parent))
     try:

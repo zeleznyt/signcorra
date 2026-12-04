@@ -95,6 +95,15 @@ class PortableTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 safe_media(self.output, path)
 
+    def test_orphan_history_is_never_overwritten_after_a_crash(self):
+        self.build()
+        p=ReviewProject(self.output/'project/project.json')
+        history=self.output/'project/history';history.mkdir()
+        orphan=history/'00000010.json';orphan.write_text('{"preserved":true}')
+        result=p.save({'revision':0,'preferences':{'reviewer':'Expert'}})
+        self.assertEqual(result['revision'],11)
+        self.assertEqual(orphan.read_text(),'{"preserved":true}')
+
     def test_existing_output_and_second_writer_are_protected(self):
         self.build()
         with self.assertRaises(FileExistsError):

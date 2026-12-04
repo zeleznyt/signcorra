@@ -399,13 +399,17 @@ class App:
             folder.mkdir(parents=True, exist_ok=True)
             fd, temporary = tempfile.mkstemp(dir=folder, prefix='.upload-')
             try:
-                os.fchmod(fd, self.annotation_mode)
                 with os.fdopen(fd, 'wb') as stream:
+                    if os.name == 'nt':
+                        os.chmod(temporary, self.annotation_mode)
+                    else:
+                        os.fchmod(stream.fileno(), self.annotation_mode)
                     stream.write(raw); stream.flush(); os.fsync(stream.fileno())
                 os.replace(temporary, path)
-                descriptor = os.open(str(folder), os.O_RDONLY)
-                try: os.fsync(descriptor)
-                finally: os.close(descriptor)
+                if os.name != 'nt':
+                    descriptor = os.open(str(folder), os.O_RDONLY)
+                    try: os.fsync(descriptor)
+                    finally: os.close(descriptor)
             finally:
                 if os.path.exists(temporary): os.unlink(temporary)
         if not (folder / (sha + '.meta.json')).exists():

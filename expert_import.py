@@ -72,6 +72,8 @@ def preview(app, request):
     if not isinstance(text, str) or len(text.encode('utf-8')) > 20_000_000:
         raise ValueError('Choose an expert results JSON file')
     value = json.loads(text)
+    if not isinstance(value, dict):
+        raise ValueError('Choose a final expert results JSON file')
     package = _identity(value.get('project_id'))
     path = app.state_dir/'expert_packages'/package/'project.json'
     if not path.is_file():
@@ -166,6 +168,8 @@ def commit(app, request):
     if not isinstance(choices, dict):
         raise ValueError('Invalid resolutions')
     with app.lock:
+        if not path.is_file():
+            raise ValueError('Expert preview not found. Upload the results again.')
         plan = json.loads(path.read_text(encoding='utf-8'))
         if plan.get('status') == 'committed':
             return plan['result']
