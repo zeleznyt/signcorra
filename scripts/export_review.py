@@ -8,7 +8,7 @@ pilot. Cases with issue flags but no yellow references require an explicit
 unless that exact recording is yellow for another assigned source relationship.
 
 --runtime points at an extracted SignCorra desktop release (SignCorra.exe or
-SignCorra, app/runtime and app/source). The resulting folder opens offline.
+SignCorra, app (runtime) and app/source). The resulting folder opens offline.
 Without it, the output is a data project for developers, not a Windows-ready app.
 The parent server registers the immutable assignment for safe return import.
 """

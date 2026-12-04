@@ -17,3 +17,19 @@ The paper can describe its real evaluation resources and review protocol separat
 When changing `VERSION`, also update the version fallback beside SignCorra in
 `viewer.html`. The catalog API reports `VERSION` to the browser; the fallback
 keeps the version visible while an older shared server is still running.
+
+
+## Desktop preview checks
+
+The desktop CI matrix runs the Python/JavaScript suite on Windows and Linux,
+builds native onedir runtimes, and checks startup, authenticated loopback access,
+save, final export and resume in a path containing spaces and Unicode. These are
+API smoke checks, not a claim that real browser decoding or native dialogs have
+been exercised. Before expert use, check on Windows 10/11: logo, folder selection,
+video playback at changed speed, YES/NO plus comments, switch mode/project, close
+and resume, final JSON export and coordinator import. Use synthetic media first.
+
+Publish preview artifacts from the exact checked commit. Keep previous software
+tags and preserve private project backups/catalogs separately; rolling code back
+must never roll annotation data back. Preview development is isolated from an
+active shared deployment until an explicit, safe deployment switch.

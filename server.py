@@ -56,11 +56,11 @@ def atomic_json(path, value, mode=0o600):
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix='.' + path.name, dir=str(path.parent))
     try:
-        if os.name == 'nt':
-            os.chmod(temporary, mode)
-        else:
-            os.fchmod(fd, mode)
-        with os.fdopen(fd, 'w') as stream:
+        with os.fdopen(fd, 'w', encoding='utf-8') as stream:
+            if os.name == 'nt':
+                os.chmod(temporary, mode)
+            else:
+                os.fchmod(stream.fileno(), mode)
             json.dump(value, stream, ensure_ascii=False, indent=2)
             stream.write('\n')
             stream.flush()
@@ -294,7 +294,7 @@ class App:
         with self.lock:
             path = self.state_dir / (batch + '.json')
             if path.exists():
-                payload = json.loads(path.read_text())
+                payload = json.loads(path.read_text(encoding='utf-8'))
                 if payload['catalog_sha256'] != self.catalog_hash:
                     raise ValueError('Decisions belong to a different catalog. Use a separate decisions directory.')
                 return classify_payload(payload)
@@ -307,7 +307,7 @@ class App:
         records = decisions(self.catalog, batch, request['states'], request['reviewer'])
         with self.lock:
             path = self.state_dir / (batch + '.json')
-            current = json.loads(path.read_text()) if path.exists() else {'revision': 0}
+            current = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {'revision': 0}
             if request.get('catalog_sha256') != self.catalog_hash or current.get('catalog_sha256', self.catalog_hash) != self.catalog_hash:
                 raise ValueError('Catalog changed')
             if request.get('revision') != current['revision']:

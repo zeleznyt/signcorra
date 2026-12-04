@@ -58,6 +58,17 @@ class ReviewTests(unittest.TestCase):
         return {'revision': 0, 'catalog_sha256': self.app.catalog_hash,
                 'states': {'example': copy.deepcopy(self.state)}, 'reviewer': 'Tester'}
 
+    def test_saved_unicode_names_and_comments_are_utf8(self):
+        request = self.request()
+        request['reviewer'] = 'Reviewer \u03a9'
+        request['states']['example']['notes'] = 'Variant \u017e \u6f22'
+        self.app.save('0001', request)
+        raw = (self.root / 'decisions/0001.json').read_bytes()
+        saved = json.loads(raw.decode('utf-8'))
+        self.assertIn('Variant \u017e \u6f22', raw.decode('utf-8'))
+        request['revision'] = saved['revision']
+        self.app.save('0001', request)
+
     def test_changed_manifest_and_source_output_overlap_are_refused(self):
         config = dict(self.config, cache_dir=str(self.root / 'source'))
         with self.assertRaises(ValueError):

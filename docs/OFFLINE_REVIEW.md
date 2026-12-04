@@ -113,3 +113,17 @@ build using the same project format. Build and automated checks on hosted Window
 runners do not replace a real Windows 10/11 browser/folder-dialog test. Test the
 complete workflow on a colleague's machine before giving a real assignment to an
 expert. Other OS versions/architectures need separate validation.
+
+## Preview scope and next stages
+
+The desktop beta opens **prepared review projects**. Its Advanced view adds the
+assignment overview and identifiers; the full resource-matching editor remains
+the shared/server interface. New resource setup and remote connection dialogs
+are separate planned stages. Saved connection metadata support does not yet
+establish a remote connection. Existing shell/PowerShell connectors remain valid.
+
+The runtime is unsigned. Windows may show publisher/reputation prompts; managed
+computers may require their normal administrator approval. Test distribution on
+the intended computer before scheduling expert review. No installer or administrator
+rights are required by the app itself. Extract into a writable local folder,
+keep its files together, and avoid using simultaneous copies of the same assignment.
