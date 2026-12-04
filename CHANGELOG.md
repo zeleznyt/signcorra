@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Keep reviewed source clips green when any reference fully matches; use `~`
+  for matched subsets or unresolved issues and count expert cases independently.
+
 - Treat a confirmed subset of matching signer videos as a completed outcome,
   separate from per-video partial matches and expert-review flags; interpret
   legacy snapshots consistently in UI, JSON responses and CSV exports.

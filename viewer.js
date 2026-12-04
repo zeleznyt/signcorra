@@ -59,11 +59,22 @@ function completionProblem(item, state, refs, reviewer) {
   if ([...labels].some(label => displayed.some(ref => ref.label === label && !selected.has(ref.number) && !partial.has(ref.number))) && !state.flags.includes('partial_group')) return 'Some signer videos match and others are unselected. Confirm “Some signer videos match; others do not”, or finish selecting the matching videos.';
   return '';
 }
+function needsExpertReview(state) {
+  return !!state?.reviewed && (!!(state.partial_matches || '').trim() || (state.flags || []).some(flag=>!['no_match','partial_group'].includes(flag)));
+}
 function reviewStatus(state) {
   if(!state?.reviewed)return 'pending';
-  if((state.partial_matches || '').trim() || (state.flags || []).some(flag=>!['no_match','partial_group'].includes(flag)))return 'flagged';
+  // Source-clip color answers whether any exact recording is a full match.
+  // Expert-review counts are independent: green must not hide unresolved issues.
+  if(Object.values(state.matches || {}).some(value=>value.trim()))return 'matched';
+  if(needsExpertReview(state))return 'flagged';
   if((state.flags || []).includes('no_match'))return 'rejected';
   return 'matched';
+}
+function reviewMarker(state) {
+  const status=reviewStatus(state);
+  if(status==='matched')return needsExpertReview(state) || (state.flags || []).includes('partial_group')?'~':'✓';
+  return status==='flagged'?'⚑':status==='rejected'?'×':'';
 }
 function batchStatus(completed,total) {
   return completed===total && total>0 ? 'complete' : completed>0 ? 'partial' : 'pending';
@@ -103,6 +114,8 @@ function persistReviewerPreference(name) {
 let catalog, batch, items, states = {}, reviewer = loadReviewerPreference(), revision = 0, current = 0, active = 0;
 const batchProgress = {};
 const clipStatuses = {};
+const clipMarkers = {};
+const batchFlagged = {};
 let playbackGeneration = 0;
 let generation = 0, savedGeneration = 0, saving = null, timer, conflict = false;
 let dirtyClips={},clipBases={},blockedClips=new Set(),retryTimer,retryDelay=1000;
@@ -240,6 +253,8 @@ function paintStatus(node,status) {
 function updateBatchProgress(name,savedStates) {
   batchProgress[name]=catalog.batches[name].filter(clip=>savedStates[clip.clip_id]?.reviewed).length;
   clipStatuses[name]=Object.fromEntries(catalog.batches[name].map(clip=>[clip.clip_id,reviewStatus(savedStates[clip.clip_id])]));
+  clipMarkers[name]=Object.fromEntries(catalog.batches[name].map(clip=>[clip.clip_id,reviewMarker(savedStates[clip.clip_id])]));
+  batchFlagged[name]=catalog.batches[name].filter(clip=>needsExpertReview(savedStates[clip.clip_id])).length;
   paintSearchResults();
   renderBatchProgress();
 }
@@ -252,12 +267,11 @@ function renderOverallProgress() {
     return;
   }
   let total=0,annotated=0,flagged=0;
-  names.forEach(name=>catalog.batches[name].forEach(clip=>{
+  names.forEach(name=>{flagged+=batchFlagged[name] || 0;catalog.batches[name].forEach(clip=>{
     total++;
     const status=clipStatuses[name][clip.clip_id];
     if(status!=='pending')annotated++;
-    if(status==='flagged')flagged++;
-  }));
+  });});
   $('overall-progress').textContent='Annotated: '+annotated+' / '+total+' · Flagged: '+flagged+' · Remaining: '+(total-annotated);
 }
 function renderBatchProgress() {
@@ -289,14 +303,15 @@ function navigation() {
   items.forEach((clip,i)=>{
     const status=reviewStatus(states[clip.clip_id]),button=document.createElement('button');
     const text={pending:'Not finished',matched:'Matched',rejected:'Rejected',flagged:'Flagged'}[status];
-    button.textContent=(i+1)+(status==='matched'?' ✓':status==='rejected'?' ×':status==='flagged'?' ⚑':'');
-    button.title='Clip '+(i+1)+': '+text;button.setAttribute('aria-label',button.title);paintStatus(button,status);
+    const marker=reviewMarker(states[clip.clip_id]);
+    button.textContent=(i+1)+(marker?' '+marker:'');
+    button.title='Clip '+(i+1)+': '+text+(marker==='~'?' — selected matches; subset or review issue':'');button.setAttribute('aria-label',button.title);paintStatus(button,status);
     button.classList.toggle('active',i===current);button.onclick=()=>{current=i;active=0;render();};$('clips').append(button);
   });
   $('progress').textContent=items.filter(clip=>states[clip.clip_id]?.reviewed).length+' / '+items.length+' reviewed';
   $('mark').textContent=state().reviewed?'Reviewed ✓':'Mark reviewed';
   const status=reviewStatus(state());paintStatus($('source'),status);
-  $('clip-result').textContent=status==='matched' && state().flags.includes('partial_group')?'Matched — selected signer videos':{pending:'Not finished',matched:'Matched',rejected:'Rejected — no match',flagged:'Flagged for review'}[status];
+  $('clip-result').textContent=status==='matched' && reviewMarker(state())==='~'?(needsExpertReview(state())?'Matched ~ — expert review remains':'Matched ~ — selected signer videos'):{pending:'Not finished',matched:'Matched',rejected:'Rejected — no match',flagged:'Flagged for review'}[status];
   highlights();paintSearchResults();
 }
 function highlights() {
@@ -426,6 +441,8 @@ $('batch').onchange=async event=>{const next=event.target.value;try{await save()
 function paintSearchResults() {
   document.querySelectorAll('[data-search-clip]').forEach(button=>{
     const status=button.dataset.searchBatch===batch ? reviewStatus(states[button.dataset.searchClip]) : clipStatuses[button.dataset.searchBatch]?.[button.dataset.searchClip] || 'pending';
+    const marker=button.dataset.searchBatch===batch?reviewMarker(states[button.dataset.searchClip]):clipMarkers[button.dataset.searchBatch]?.[button.dataset.searchClip] || '';
+    button.textContent=button.dataset.searchCaption+(marker?' '+marker:'');
     paintStatus(button,status);
     button.title=button.dataset.searchClip+' · '+{matched:'Matched',rejected:'Rejected',flagged:'Flagged',pending:'Not finished'}[status];
   });
@@ -436,7 +453,7 @@ function runSearch() {
   container.replaceChildren();container.hidden=!query.trim();if(container.hidden)return;
   const title=document.createElement('p');title.textContent=results.length+' matching clips';container.append(title);
   results.forEach(({batch:name,item:clip,index})=>{
-    const button=document.createElement('button');button.textContent=clip.translation_raw.join(' / ')+' · Reference '+clip.candidate_labels.map(groupTitle).join(', ')+' · batch '+name+' / clip '+(index+1);button.title=clip.clip_id;button.dataset.searchClip=clip.clip_id;button.dataset.searchBatch=name;
+    const button=document.createElement('button');button.textContent=clip.translation_raw.join(' / ')+' · Reference '+clip.candidate_labels.map(groupTitle).join(', ')+' · batch '+name+' / clip '+(index+1);button.dataset.searchCaption=button.textContent;button.title=clip.clip_id;button.dataset.searchClip=clip.clip_id;button.dataset.searchBatch=name;
     button.onclick=async()=>{try{await save();await loadBatch(name,clip.clip_id);container.hidden=true;}catch(error){tell(error.message,true);}};container.append(button);
   });
   paintSearchResults();

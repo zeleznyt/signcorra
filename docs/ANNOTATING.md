@@ -35,7 +35,7 @@ marked reviewed; flagged is a subset of annotated (per-video partial matches or 
 remaining includes untouched videos and unfinished drafts. Counts update after
 loading batches and saving. Refresh to fetch other reviewers’ latest progress.
 
-Clip/search colors: green matched, red rejected, yellow flagged, neutral unfinished. Batch buttons show numbers only: green means every item is reviewed, orange-amber means some are reviewed, neutral means none are reviewed. A completed batch may contain any mix of outcomes. Batch progress uses saved state; drafts are not completion.
+Clip/search colors: green when a reviewed clip has any full match, red rejected, yellow when unresolved without a full match, neutral unfinished. Green `~` indicates a matched subset or a match with review issues; green `✓` indicates a straightforward match. The overall Flagged count independently includes unresolved issues, even for green `~` clips. Batch buttons show numbers only: green means every item is reviewed, orange-amber means some are reviewed, neutral means none are reviewed. A completed batch may contain any mix of outcomes. Batch progress uses saved state; drafts are not completion.
 
 Use distinct reviewer names. Different clips, including clips in the same batch, can be edited concurrently: autosave sends only changed clips and merges them against their original saved revisions. A conflict on one clip does not stop saving independent clips. Reviewer text is attribution, not an authenticated identity.
 

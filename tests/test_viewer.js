@@ -41,3 +41,11 @@ check(outcomePolicy({reviewed:true,flags:['partial_group'],matches:{0:'1'}})==='
 check(outcomePolicy({reviewed:true,flags:['partial_group'],partial_matches:'2'})==='flagged','Partial video still needs expert review');
 check(outcomePolicy({reviewed:true,flags:['partial_group','uncertain']})==='flagged','Other unresolved flags still need expert review');
 check(outcomePolicy({reviewed:false,flags:['partial_group']})==='pending','Draft outcome is not complete');
+
+const badges = new Function(core+';return {reviewStatus,reviewMarker,needsExpertReview};')();
+const mixed={reviewed:true,matches:{0:'1'},partial_matches:'2',flags:[]};
+check(badges.reviewStatus(mixed)==='matched' && badges.reviewMarker(mixed)==='~','A full match keeps a mixed clip green with tilde');
+check(badges.needsExpertReview(mixed),'Green mixed clip still counts toward expert review');
+check(badges.reviewMarker({reviewed:true,matches:{0:'1'},flags:[]})==='✓','Straightforward full match keeps check');
+check(badges.reviewMarker({reviewed:true,matches:{0:'1'},flags:['partial_group']})==='~','Confirmed subset is green with tilde');
+check(!badges.needsExpertReview({reviewed:true,matches:{0:'1'},flags:['partial_group']}),'Confirmed subset needs no expert');
