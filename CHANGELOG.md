@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Treat a confirmed subset of matching signer videos as a completed outcome,
+  separate from per-video partial matches and expert-review flags; interpret
+  legacy snapshots consistently in UI, JSON responses and CSV exports.
+
 - Show total annotated, flagged and remaining source videos across all batches.
 
 - Show a prominent reference-version/video count and compact annotation guidance.

@@ -35,3 +35,9 @@ check(feedback.warningDuration('Enter reviewer name.')===1500,'Short warning dur
 check(feedback.warningDuration(feedback.conflictMessage())>=8000,'Conflict instructions need reading time');
 check(feedback.warningDuration('long '.repeat(1000))===30000,'Long warning duration is bounded');
 check(feedback.conflictMessage().includes('Download batch backup before refreshing'),'Conflict message must protect pending edits');
+
+const outcomePolicy = new Function(core+';return reviewStatus;')();
+check(outcomePolicy({reviewed:true,flags:['partial_group'],matches:{0:'1'}})==='matched','Confirmed signer subset is an accepted outcome');
+check(outcomePolicy({reviewed:true,flags:['partial_group'],partial_matches:'2'})==='flagged','Partial video still needs expert review');
+check(outcomePolicy({reviewed:true,flags:['partial_group','uncertain']})==='flagged','Other unresolved flags still need expert review');
+check(outcomePolicy({reviewed:false,flags:['partial_group']})==='pending','Draft outcome is not complete');

@@ -51,6 +51,20 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(rows[1]['reference_scope'], 'one_per_signer_v1')
         self.assertEqual(rows[1]['needs_adjudication'], 'True')
 
+    def test_old_partial_group_marker_exports_as_confirmed_outcome(self):
+        self.item.update(flags=['partial_group'], accepted_groups=['source02::entry'],
+                         partial_matches={'video_numbers': [], 'references': []}, needs_adjudication=True)
+        self.item['reference_judgements'][1]['judgement'] = 'not_matched'
+        self.write()
+        before = (self.inputs/'0001.json').read_bytes()
+        export(self.inputs, self.output)
+        rows = self.rows()
+        self.assertEqual(rows[0]['confirmed_outcomes'], 'some_signers_match')
+        self.assertEqual(rows[0]['flags'], '')
+        self.assertEqual(rows[0]['needs_adjudication'], 'False')
+        self.assertEqual(rows[1]['judgement'], 'not_matched')
+        self.assertEqual((self.inputs/'0001.json').read_bytes(), before)
+
     def test_drafts_opt_in_and_no_reference_coverage(self):
         self.item.update(reviewed=False, reference_judgements=[], displayed_reference_ids=[])
         self.write()

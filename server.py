@@ -34,6 +34,7 @@ import threading
 import copy
 import uuid
 import merge
+from review_policy import classify_record, classify_payload
 from urllib.parse import unquote, urlsplit
 from catalog import resources, relative_file, read_json
 
@@ -110,9 +111,9 @@ def decisions(catalog, batch, states, reviewer):
     Full matches and per-video partial correspondences are disjoint. Partials
     retain exact reference IDs, never enter accepted_groups, and request
     later adjudication; their eventual linguistic/scoring interpretation is
-    deliberately undefined. partial_group is the older item-level warning that
-    some displayed signer references lack correspondence; it is distinct from
-    an individual video's partial_match judgement. A full/partial combination
+    deliberately undefined. partial_group is a legacy marker for the confirmed outcome that
+    some displayed signer references match and others do not; it is distinct from
+    an individual video's partial_match judgement and does not alone require expert review. A full/partial combination
     covering every displayed signer needs no redundant partial_group flag.
     Old states default to no partials and preserve their prior matching mode.
     """
@@ -180,7 +181,7 @@ def decisions(catalog, batch, states, reviewer):
             if len(accepted) > 1 and 'multiple_labels' not in flags:
                 raise ValueError('Flag multiple matching reference classes')
             if partial and 'partial_group' not in flags:
-                raise ValueError('Flag when only some recordings of a label match')
+                raise ValueError('Confirm the outcome when some displayed signer recordings match and others do not')
             if not isinstance(state.get('reviewed_at'), str) or not state['reviewed_at']:
                 raise ValueError('Reviewed timestamp missing')
         reviewed_by = state.get('reviewed_by', reviewer) if reviewed else state.get('edited_by', '')
@@ -189,12 +190,11 @@ def decisions(catalog, batch, states, reviewer):
         notes = state.get('notes', '')
         if not isinstance(notes, str) or len(notes) > 10000:
             raise ValueError('Invalid notes')
-        records.append({'clip_id': item['clip_id'], 'assigned_label': item['assigned_label'],
+        records.append(classify_record({'clip_id': item['clip_id'], 'assigned_label': item['assigned_label'],
                         'translation_raw': item['translation_raw'], 'equivalent_matches': associations,
                         'matching_mode': matching_mode, 'item_matches': item_matches,
                         'partial_matches': {'video_numbers': partial_numbers, 'references': partial_refs},
                         'partial_groups': sorted({ref['label'] for ref in partial_refs}),
-                        'needs_adjudication': bool(partial_refs) or bool(set(flags) - {'no_match'}),
                         'reference_judgements': [dict(ref, judgement=('match' if ref['clip_id'] in selected_ids else 'partial_match' if ref['clip_id'] in partial_ids else 'not_matched' if reviewed else 'unreviewed')) for ref in refs if ref in displayed or ref['clip_id'] in selected_ids | partial_ids],
                         'reference_order': refs, 'reference_scope': scope,
                         'displayed_reference_ids': [ref['clip_id'] for ref in displayed],
@@ -202,7 +202,7 @@ def decisions(catalog, batch, states, reviewer):
                         'assigned_label_selected': item['assigned_label'] in accepted,
                         'flags': flags, 'notes': notes, 'reviewed': reviewed,
                         'reviewer': reviewed_by, 'reviewed_at': state.get('reviewed_at'),
-                        'edited_by': state.get('edited_by', ''), 'edited_at': state.get('edited_at')})
+                        'edited_by': state.get('edited_by', ''), 'edited_at': state.get('edited_at')}))
     return records
 
 
@@ -284,7 +284,7 @@ class App:
                 payload = json.loads(path.read_text())
                 if payload['catalog_sha256'] != self.catalog_hash:
                     raise ValueError('Decisions belong to a different catalog. Use a separate decisions directory.')
-                return payload
+                return classify_payload(payload)
             return {'schema': 'signcorra-decisions-v1', 'catalog_sha256': self.catalog_hash,
                     'batch': batch, 'revision': 0, 'states': {}, 'reviewer': '', 'decisions': []}
 
@@ -317,7 +317,7 @@ class App:
             current = read_json(path)
             if current.get('catalog_sha256') != self.catalog_hash:
                 raise ValueError('Decisions belong to a different catalog')
-            return current
+            return classify_payload(current)
         return {'schema': 'signcorra-decisions-v1', 'catalog_sha256': self.catalog_hash,
             'batch': batch, 'revision': 0, 'states': {}, 'reviewer': '', 'decisions': []}
 

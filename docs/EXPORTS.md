@@ -34,7 +34,8 @@ reviewer declared no match. Check `reviewed` and `flags` as well.
 | `reference_resource`, `reference_group`, `reference_speaker` | Resource, class and resource-local speaker metadata |
 | `judgement` | `match`, `partial_match`, `not_matched`, `unreviewed`, or the `no_reference` placeholder |
 | `reviewed`, `reviewer`, `reviewed_at` | Completion and per-item attribution, not authenticated identity |
-| `flags`, `notes`, `needs_adjudication` | Item context and indication for later discussion |
+| `flags`, `notes`, `needs_adjudication` | Issue context and indication for later discussion |
+| `confirmed_outcomes` | `some_signers_match` when selected recordings match and other signer recordings do not |
 | `source_labels_json`, `matching_mode` | Original alternatives and whole-item versus legacy per-equivalent mode |
 | `reference_scope`, `reference_displayed` | Sampling scope and whether this exact reference was displayed |
 | `catalog_sha256`, `revision`, `snapshot_sha256` | Frozen catalog, batch revision and exact input JSON hash |
@@ -73,3 +74,12 @@ inventory. Use a separate inventory if byte-level dataset reproducibility is nee
 Do not edit exported partial matches into full matches without a separately
 recorded expert decision. Software evidence export does not define benchmark
 acceptance, scoring, complete lexical coverage or a blinded review protocol.
+
+
+The legacy raw marker `partial_group` is exported as confirmed outcome
+`some_signers_match`, rather than an issue flag. It does not alone set
+`needs_adjudication`. Per-video partial matches and other issue flags still do.
+The exporter applies the current outcome interpretation even to older snapshots
+with stale cached `needs_adjudication` fields; their bytes/hash, choices, reviewer
+and history remain untouched. Freeze the exporter commit with research results
+because a policy change can change derived counts without changing raw evidence.

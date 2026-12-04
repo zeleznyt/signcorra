@@ -56,12 +56,12 @@ function completionProblem(item, state, refs, reviewer) {
   if ((selected.size || partial.size) && state.flags.includes('no_match')) return 'Clear the no-match flag when videos are selected.';
   if (labels.size > 1 && !state.flags.includes('multiple_labels')) return 'You selected videos from several Reference classes. Tick Several Reference labels match, or deselect the unintended videos.';
   const displayed=state.reference_scope==='one_per_signer_v1' ? sampledReferences(refs) : refs;
-  if ([...labels].some(label => displayed.some(ref => ref.label === label && !selected.has(ref.number) && !partial.has(ref.number))) && !state.flags.includes('partial_group')) return 'Only some signer videos in a Reference class are selected. Tick Only some displayed signer references match, or select the remaining matching videos.';
+  if ([...labels].some(label => displayed.some(ref => ref.label === label && !selected.has(ref.number) && !partial.has(ref.number))) && !state.flags.includes('partial_group')) return 'Some signer videos match and others are unselected. Confirm “Some signer videos match; others do not”, or finish selecting the matching videos.';
   return '';
 }
 function reviewStatus(state) {
   if(!state?.reviewed)return 'pending';
-  if((state.partial_matches || '').trim() || (state.flags || []).some(flag=>flag!=='no_match'))return 'flagged';
+  if((state.partial_matches || '').trim() || (state.flags || []).some(flag=>!['no_match','partial_group'].includes(flag)))return 'flagged';
   if((state.flags || []).includes('no_match'))return 'rejected';
   return 'matched';
 }
@@ -89,8 +89,8 @@ function conflictMessage() {
 }
 // Browser application. Server state is authoritative; browser storage is only a recovery backup.
 const $ = id => document.getElementById(id);
-const FLAG_LABELS = {no_match:'No matching videos',multiple_labels:'Several Reference labels match',
-  partial_group:'Only some displayed signer references match',uncertain:'Uncertain / needs adjudication',
+const OUTCOME_LABELS = {no_match:'No matching videos',partial_group:'Some signer videos match; others do not'};
+const FLAG_LABELS = {multiple_labels:'Several Reference labels match',uncertain:'Uncertain / needs adjudication',
   unusable:'Video unusable',other:'Other issue (describe in notes)'};
 // The active annotator belongs to this browser, not to a batch's last editor.
 // Never infer the current user's identity from shared annotation files.
@@ -296,7 +296,7 @@ function navigation() {
   $('progress').textContent=items.filter(clip=>states[clip.clip_id]?.reviewed).length+' / '+items.length+' reviewed';
   $('mark').textContent=state().reviewed?'Reviewed ✓':'Mark reviewed';
   const status=reviewStatus(state());paintStatus($('source'),status);
-  $('clip-result').textContent={pending:'Not finished',matched:'Matched',rejected:'Rejected — no match',flagged:'Flagged for review'}[status];
+  $('clip-result').textContent=status==='matched' && state().flags.includes('partial_group')?'Matched — selected signer videos':{pending:'Not finished',matched:'Matched',rejected:'Rejected — no match',flagged:'Flagged for review'}[status];
   highlights();paintSearchResults();
 }
 function highlights() {
@@ -358,10 +358,15 @@ function render() {
   const numbersInput=document.createElement('input');numbersInput.type='hidden';
   numbersInput.id='equivalent-0';numbersInput.value=selectionNumbers(decision,refs.length).join(', ');
   $('equivalents').append(numbersInput);
-  $('flags').replaceChildren(); const legend=document.createElement('legend');legend.textContent='Flag unexpected cases';$('flags').append(legend);
-  Object.entries(FLAG_LABELS).forEach(([key,text])=>{const label=document.createElement('label'), input=document.createElement('input');
-    input.type='checkbox';input.checked=decision.flags.includes(key);input.onchange=()=>{decision.flags=input.checked?[...new Set([...decision.flags,key])]:decision.flags.filter(flag=>flag!==key);changed();};
-    label.append(input,document.createTextNode(' '+text));$('flags').append(label);});
+  // Retain legacy raw markers for compatible saves; confirmed outcomes are
+  // separate controls, not expert-review flags.
+  [['outcomes','Confirmed outcome',OUTCOME_LABELS],['flags','Expert review / issues',FLAG_LABELS]].forEach(([id,title,labels])=>{
+    $(id).replaceChildren();const legend=document.createElement('legend');legend.textContent=title;$(id).append(legend);
+    Object.entries(labels).forEach(([key,text])=>{const label=document.createElement('label'),input=document.createElement('input');
+      input.type='checkbox';input.checked=decision.flags.includes(key);input.onchange=()=>{decision.flags=input.checked?[...new Set([...decision.flags,key])]:decision.flags.filter(flag=>flag!==key);changed();};
+      label.append(input,document.createTextNode(' '+text));$(id).append(label);
+    });
+  });
   $('notes').value=decision.notes;$('groups').replaceChildren();
   const displayed=sampledReferences(refs);
   const visibleNumbers=new Set(displayed.map(ref=>ref.number));
@@ -539,8 +544,8 @@ function manualControls(container,row,item,resolution) {
   });
   const notes=document.createElement('textarea');notes.value=value.notes || '';notes.setAttribute('aria-label','Manually resolved notes');
   notes.oninput=()=>{value.notes=notes.value;rememberResolution();};
-  const flags=document.createElement('fieldset'),legend=document.createElement('legend');legend.textContent='Resolved item flags';flags.append(legend);
-  Object.entries(FLAG_LABELS).forEach(([key,text])=>{
+  const flags=document.createElement('fieldset'),legend=document.createElement('legend');legend.textContent='Resolved outcomes and expert-review issues';flags.append(legend);
+  Object.entries({...OUTCOME_LABELS,...FLAG_LABELS}).forEach(([key,text])=>{
     const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.checked=(value.flags || []).includes(key);
     input.onchange=()=>{value.flags=input.checked?[...new Set([...(value.flags || []),key])]:(value.flags || []).filter(flag=>flag!==key);rememberResolution();};
     label.append(input,document.createTextNode(text));flags.append(label);

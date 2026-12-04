@@ -126,6 +126,34 @@ class ReviewTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             server.decisions(self.catalog, '0001', {'example': state}, 'Tester')
 
+    def test_confirmed_signer_subset_is_not_expert_review(self):
+        state = dict(self.state, matching_mode='whole_item_v1', reference_scope='one_per_signer_v1',
+                     matches={'0': '1'}, flags=['partial_group'], reviewed_by='First reviewer')
+        record = server.decisions(self.catalog, '0001', {'example': state}, 'Tester')[0]
+        self.assertEqual(record['confirmed_outcomes'], ['some_signers_match'])
+        self.assertFalse(record['needs_adjudication'])
+        self.assertEqual(record['accepted_groups'], ['cat'])
+        self.assertEqual(record['reference_judgements'][1]['judgement'], 'not_matched')
+        state['partial_matches'] = '2'
+        self.assertTrue(server.decisions(self.catalog, '0001', {'example': state}, 'Tester')[0]['needs_adjudication'])
+        state['partial_matches'] = ''
+        state['flags'].append('uncertain')
+        self.assertTrue(server.decisions(self.catalog, '0001', {'example': state}, 'Tester')[0]['needs_adjudication'])
+
+    def test_legacy_cached_outcome_reinterpreted_without_rewriting_history(self):
+        request = self.request()
+        request['states']['example'].update(matches={'0': '1'}, matching_mode='whole_item_v1', flags=['partial_group'])
+        saved = self.app.save('0001', request)
+        saved['decisions'][0]['needs_adjudication'] = True
+        saved['decisions'][0].pop('confirmed_outcomes')
+        path = self.root / 'decisions/0001.json'
+        path.write_text(json.dumps(saved))
+        before = path.read_bytes()
+        result = self.app.payload('0001')
+        self.assertFalse(result['decisions'][0]['needs_adjudication'])
+        self.assertEqual(result['states'], saved['states'])
+        self.assertEqual(path.read_bytes(), before)
+
     def test_all_alternatives_number_mapping(self):
         records = server.decisions(self.catalog, '0001', {'example': self.state}, 'Tester')
         self.assertEqual(records[0]['accepted_groups'], ['cat'])

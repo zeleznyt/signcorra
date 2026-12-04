@@ -22,7 +22,7 @@ A sampled view uses the first stable catalog recording for each resource/class/s
 
 - With no full or partial choices, select **No matching videos**, **Uncertain** or **Video unusable**.
 - Full matches spanning several classes require the multiple-label flag.
-- Selecting only some signer references requires the partial-group flag if the remaining references have no partial-match judgement. The group flag is distinct from an individual **Partial match**.
+- When some displayed signer videos match and others clearly do not, confirm **Some signer videos match; others do not** under **Confirmed outcome**. This is a completed match outcome, not an expert-review flag. It remains distinct from an individual **Partial match**.
 - Partial-only review can be completed; it remains flagged for adjudication.
 - Changing evidence after completion returns the item to draft.
 
@@ -31,7 +31,7 @@ Warnings appear over the page, permit underlying interaction and can be closed w
 ## Progress and collaboration
 
 The top summary counts saved source videos across **all batches**: annotated means
-marked reviewed; flagged is a subset of annotated (including partial matches);
+marked reviewed; flagged is a subset of annotated (per-video partial matches or unresolved issue flags);
 remaining includes untouched videos and unfinished drafts. Counts update after
 loading batches and saving. Refresh to fetch other reviewers’ latest progress.
 
@@ -79,3 +79,17 @@ python3 scripts/export_decisions.py --decisions /path/to/decisions --output revi
 The in-app JSON download is a restorable batch backup. For a multi-batch CSV
 analysis view, use the separate [export guide](EXPORTS.md). CSV preserves full
 and partial judgements but cannot replace the JSON backups or revision history.
+
+
+## Confirmed signer-specific correspondence
+
+**Some signer videos match; others do not** records a confident selection of exact
+matching recordings. Once reviewed it is green and does not require expert review
+on its own. Only selected full-match recordings remain positive; unselected
+recordings remain not matched. A per-video **Partial match** still requires expert
+discussion, even if this confirmed outcome is selected too.
+
+Existing saved `partial_group` markers receive this interpretation automatically;
+there is no need to reannotate them. Raw markers and revision history are retained.
+No rejected recording is promoted to a match, and class membership or benchmark
+scoring is not automatically changed by this outcome.

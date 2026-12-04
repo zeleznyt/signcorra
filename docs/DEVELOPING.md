@@ -7,6 +7,7 @@ Read module docstrings first: [`catalog.py`](../catalog.py) specifies input/cand
 | Component | Responsibility |
 |---|---|
 | `catalog.py` | Validate manifests, namespace IDs, freeze candidate order/settings/hashes |
+| `review_policy.py` | Interpret confirmed outcomes versus expert-review issues, including legacy snapshots |
 | `merge.py` | Conservative semantic three-way planning; missing bases require explicit decisions |
 | `server.py` | Read-only media access, playback cache, HTTP ranges, validated durable decisions |
 | `viewer.js` / `viewer.html` | Review state, search, playback, status colors and browser-local reviewer preference |
@@ -28,7 +29,8 @@ A current batch snapshot includes raw UI `states`, resolved `decisions`, catalog
 | `partial_groups` | Classes containing partial evidence; not accepted automatically |
 | `reference_judgements` | `match`, `partial_match`, `not_matched`, `unreviewed` for displayed/explicitly selected references |
 | `reference_scope`, `displayed_reference_ids` | What the reviewer was actually shown |
-| `needs_adjudication` | Partial evidence or item flags warrant later discussion |
+| `needs_adjudication` | Per-video partial evidence or unresolved issue flags warrant discussion; confirmed signer subsets do not |
+| `confirmed_outcomes` | Explicit confirmed signer-subset outcome; raw legacy marker preserved |
 | `reviewer`, `reviewed_at` | Per-item attribution; original attribution survives another editor saving a batch |
 
 Reviewer preference belongs to the local browser. Batch last-editor metadata must never replace the active reviewer name. Editing evidence clears reviewed status; marking reviewed deliberately records the current reviewer. A reviewer label is self-reported, not authenticated identity.
@@ -92,3 +94,12 @@ Connector trust aliases use UTF-8 bytes of `frontend + "\n" + endpoint + "\n" +
 service_user`, with a lowercase SHA-256 hex suffix after `signcorra-`. Do not
 include job/node IDs or the fingerprint itself: those would respectively cause
 needless identity churn or silently create a new identity after a key change.
+
+
+`review_policy.py` applies the current interpretation on snapshot reads and export
+without rewriting historical JSON. Raw `partial_group` remains a compatibility
+marker and part of conflict comparisons, but it is a confirmed outcome in the UI.
+The client excludes it (and `no_match`) from expert-flag coloring/counts. Old and
+new clients can still save the same raw marker; restart the backend to activate
+the updated resolved JSON/API policy. Per-video positive/partial/negative evidence,
+review attribution and catalog numbering are not changed by this interpretation.

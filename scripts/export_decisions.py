@@ -24,11 +24,14 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from review_policy import classify_record
 
 FIELDS = ['batch', 'source_id', 'reference_id', 'reference_resource', 'reference_group', 'judgement',
           'reviewed', 'reviewer', 'reviewed_at', 'flags', 'notes', 'catalog_sha256', 'revision',
           'source_labels_json', 'matching_mode', 'reference_scope', 'reference_speaker',
-          'reference_displayed', 'needs_adjudication', 'snapshot_sha256', 'exporter_version']
+          'reference_displayed', 'needs_adjudication', 'snapshot_sha256', 'exporter_version', 'confirmed_outcomes']
 
 
 def export(decisions, output, include_drafts=False, catalog=None):
@@ -61,7 +64,8 @@ def export(decisions, output, include_drafts=False, catalog=None):
                 if data['batch'] in batches:
                     raise ValueError('Duplicate current batch: ' + str(data['batch']))
                 batches.add(data['batch'])
-                for item in data['decisions']:
+                for saved_item in data['decisions']:
+                    item = classify_record(saved_item)
                     if not item['reviewed'] and not include_drafts:
                         continue
                     for ref in item['reference_judgements'] or [{}]:
@@ -69,13 +73,14 @@ def export(decisions, output, include_drafts=False, catalog=None):
                             'reference_id': ref.get('clip_id', ''), 'reference_resource': ref.get('resource', ''),
                             'reference_group': ref.get('label', ''), 'judgement': ref.get('judgement', 'no_reference'),
                             'reviewed': item['reviewed'], 'reviewer': item['reviewer'], 'reviewed_at': item['reviewed_at'],
-                            'flags': ';'.join(item['flags']), 'notes': item['notes'], 'catalog_sha256': digest,
+                            'flags': ';'.join(flag for flag in item['flags'] if flag != 'partial_group'), 'notes': item['notes'], 'catalog_sha256': digest,
                             'revision': data['revision'], 'source_labels_json': json.dumps(item['translation_raw'], ensure_ascii=False),
                             'matching_mode': item['matching_mode'], 'reference_scope': item['reference_scope'],
                             'reference_speaker': ref.get('speaker', ''),
                             'reference_displayed': ref.get('clip_id') in item['displayed_reference_ids'] if ref else '',
                             'needs_adjudication': item['needs_adjudication'],
-                            'snapshot_sha256': hashlib.sha256(raw).hexdigest(), 'exporter_version': version})
+                            'snapshot_sha256': hashlib.sha256(raw).hexdigest(), 'exporter_version': version,
+                            'confirmed_outcomes': ';'.join(item['confirmed_outcomes'])})
             out.flush()
             os.fsync(out.fileno())
         # Hard-link publication is atomic and refuses an existing destination.
