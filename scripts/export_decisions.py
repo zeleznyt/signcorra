@@ -31,7 +31,7 @@ from review_policy import classify_record
 FIELDS = ['batch', 'source_id', 'reference_id', 'reference_resource', 'reference_group', 'judgement',
           'reviewed', 'reviewer', 'reviewed_at', 'flags', 'notes', 'catalog_sha256', 'revision',
           'source_labels_json', 'matching_mode', 'reference_scope', 'reference_speaker',
-          'reference_displayed', 'needs_adjudication', 'snapshot_sha256', 'exporter_version', 'confirmed_outcomes']
+          'reference_displayed', 'needs_adjudication', 'snapshot_sha256', 'exporter_version', 'confirmed_outcomes', 'expert_reviews_json']
 
 
 def export(decisions, output, include_drafts=False, catalog=None):
@@ -80,7 +80,8 @@ def export(decisions, output, include_drafts=False, catalog=None):
                             'reference_displayed': ref.get('clip_id') in item['displayed_reference_ids'] if ref else '',
                             'needs_adjudication': item['needs_adjudication'],
                             'snapshot_sha256': hashlib.sha256(raw).hexdigest(), 'exporter_version': version,
-                            'confirmed_outcomes': ';'.join(item['confirmed_outcomes'])})
+                            'confirmed_outcomes': ';'.join(item['confirmed_outcomes']),
+                            'expert_reviews_json': json.dumps([r for r in item.get('expert_reviews', []) if r.get('reference_id') == ref.get('clip_id')], ensure_ascii=False)})
             out.flush()
             os.fsync(out.fileno())
         # Hard-link publication is atomic and refuses an existing destination.

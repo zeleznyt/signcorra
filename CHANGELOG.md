@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 — portable review development
+
+- Add an offline YES/NO/comment workspace with Simple/Advanced views, independent
+  recent projects, per-project settings, autosave/history and explicit draft recovery.
+- Build native SignCorra.exe and Linux runtimes with source snapshots and the logo.
+- Export pair-scoped yellow-reference assignments with deduplicated prepared media.
+- Preview/import returned expert results without replacing unrelated decisions;
+  retain expert attribution/comments separately and protect them in stale-tab merges.
+- Run platform checks and native build smoke tests in clean CI.
 
 - Show the approved logo beside the app name and version in the header.
 

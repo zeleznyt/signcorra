@@ -4,7 +4,7 @@
 
 # SignCorra
 
-**Sign Correspondence Annotation Tool** · v0.2.1
+**Sign Correspondence Annotation Tool** · v0.3.0-beta.1
 
 Compare dictionary-like video resources and record exact video correspondences.
 Built for reviewing lexical overlap in sign-language resources, including low-resource settings.
@@ -26,6 +26,20 @@ means saved annotation snapshot 111 of the current batch, not a software version
 Each batch has its own revision sequence; saved changes retain JSON snapshots in
 `<annotation-directory>/history/<batch>/00000111.json`. A revision can contain
 changes to several clips, so it is not a count of annotated videos.
+
+**Desktop preview:** native packages are being validated for Windows 10/11 x64
+and Linux. Test a synthetic assignment before using a research review package.
+
+## Choose your workflow
+
+| Workflow | Start here |
+|---|---|
+| Review a supplied offline assignment | Open **SignCorra.exe**; [short reviewer guide](docs/OFFLINE_REVIEW.md#for-the-reviewer) |
+| Prepare/import an expert assignment | [Coordinator guide](docs/OFFLINE_REVIEW.md#for-the-coordinator) |
+| Compare your own resources locally or remotely | Setup below, then [resource configuration](docs/RESOURCES.md) |
+
+Prepared desktop assignments need no Python, FFmpeg or SSH setup on the reviewer's
+computer. Source launchers and the full shared annotation interface remain available.
 
 ## Try locally
 

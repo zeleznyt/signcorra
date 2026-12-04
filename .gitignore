@@ -15,3 +15,12 @@ private/
 *.log
 *.pem
 *_key
+
+# Desktop build/runtime artifacts and personal project state.
+dist/
+build/
+*.spec
+client.json
+progress.json
+runtime.json
+startup-error.log

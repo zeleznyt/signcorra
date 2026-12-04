@@ -3,6 +3,7 @@
 import copy
 import http.client
 import json
+import os
 from pathlib import Path
 import tempfile
 import threading
@@ -65,6 +66,7 @@ class ReviewTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             server.App(self.config, self.root)
 
+    @unittest.skipIf(os.name == 'nt', 'POSIX group mode bits do not describe Windows ACLs')
     def test_shared_annotation_mode_applies_to_current_and_history(self):
         config = dict(self.config, annotation_file_mode='0660')
         app = server.App(config, self.root)
@@ -206,8 +208,9 @@ class ReviewTests(unittest.TestCase):
         with patch.object(server.subprocess, 'run', side_effect=fake_run), patch.object(server.subprocess, 'check_output', return_value=probe):
             path = self.app.video('source', 'example')
             self.assertEqual(self.app.video('source', 'example'), path)
-        self.assertEqual(path.stat().st_mode & 0o777, 0o660)
-        self.assertEqual(path.with_suffix('.json').stat().st_mode & 0o777, 0o660)
+        if os.name != 'nt':
+            self.assertEqual(path.stat().st_mode & 0o777, 0o660)
+            self.assertEqual(path.with_suffix('.json').stat().st_mode & 0o777, 0o660)
         self.assertEqual(len(calls), 1)
         self.assertIn('bwdif=mode=send_frame:parity=bff:deint=all', calls[0])
         self.assertIn('-vsync', calls[0])

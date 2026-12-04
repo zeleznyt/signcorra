@@ -103,3 +103,22 @@ The client excludes it (and `no_match`) from expert-flag coloring/counts. Old an
 new clients can still save the same raw marker; restart the backend to activate
 the updated resolved JSON/API policy. Per-video positive/partial/negative evidence,
 review attribution and catalog numbering are not changed by this interpretation.
+
+
+## Portable review workspace
+
+`portable.py` defines immutable pair assignments and local review progress;
+`file_lock.py` provides Windows/POSIX one-writer locks; `desktop.py` serves the
+loopback workspace and native dialogs; `client_state.py` stores personal recent
+projects and nonsecret connection metadata. `review.html`/`review.js` implement
+Simple/Advanced views of the same assigned YES/NO evidence. No mode change expands
+scope or infers answers. The shared matching interface remains `viewer.*`.
+
+`expert_import.py` validates a registered assignment against the original catalog
+hash and full ordered reference-ID list, stores original returned bytes and pins
+all target batch revisions before committing pair-scoped changes. Receipt hashes
+make retries idempotent. `merge.canonical` includes expert evidence so stale tabs
+cannot silently overwrite it. CSV export includes per-reference expert evidence.
+The Windows packaged runtime contains only prepared-project playback, not dataset
+conversion dependencies. Native builds are made on their target OS in clean CI;
+never publish binaries compiled with private workspace paths embedded in them.

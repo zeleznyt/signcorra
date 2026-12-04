@@ -27,6 +27,8 @@ def canonical(state):
     reviewed = state.get('reviewed', False)
     result = {'matches': matches, 'partial': partial, 'rejected': rejected,
               'flags': sorted(set(state.get('flags', []))), 'notes': state.get('notes', ''), 'reviewed': reviewed}
+    if state.get('expert_reviews'):
+        result['expert_reviews'] = state['expert_reviews']
     if matches:
         result['matching_mode'] = state.get('matching_mode', 'per_equivalent_v2')
     if matches or partial or rejected or reviewed:

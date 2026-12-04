@@ -1,5 +1,9 @@
 """Launcher regression: a second job must not touch the first owner's keys."""
 import contextlib
+import os
+if os.name == 'nt':
+    import unittest
+    raise unittest.SkipTest('The private remote sshd launcher is POSIX-only')
 import fcntl
 import io
 import json

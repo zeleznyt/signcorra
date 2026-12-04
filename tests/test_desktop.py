@@ -1,0 +1,92 @@
+"""Actual loopback HTTP checks; no native desktop or study files required."""
+import http.client
+import json
+from pathlib import Path
+import tempfile
+import threading
+import unittest
+from client_state import ClientState
+from desktop import Workspace, create_service
+from portable import build_review
+from test_portable import fixture
+
+
+class DesktopTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
+        self.root=Path(self.temp.name)
+        catalog,payloads,provider=fixture(self.root)
+        self.manifest=build_review(catalog,payloads,provider,self.root/'Review α space')
+        self.path=self.root/'Review α space/project/project.json'
+        self.workspace=Workspace(self.root/'client')
+        self.workspace.open(self.path)
+        self.server=create_service(self.workspace)
+        self.thread=threading.Thread(target=self.server.serve_forever,daemon=True);self.thread.start()
+        self.addCleanup(self.stop)
+        self.connection=http.client.HTTPConnection(*self.server.server_address)
+        self.addCleanup(self.connection.close)
+        self.origin='http://127.0.0.1:'+str(self.server.server_port)
+        self.cookie=''
+
+    def stop(self):
+        self.server.shutdown();self.thread.join();self.server.server_close();self.workspace.close()
+
+    def request(self,path,body=None,origin=None,auth=True):
+        headers={}
+        if auth:headers['Cookie']=self.cookie
+        if body is not None:
+            headers.update({'Content-Type':'application/json','Origin':origin or self.origin})
+        self.connection.request('POST' if body is not None else 'GET',path,None if body is None else json.dumps(body),headers)
+        response=self.connection.getresponse();raw=response.read()
+        return response,raw
+
+    def login(self):
+        r,raw=self.request('/api/session',{'token':self.server.token},auth=False)
+        self.assertEqual(r.status,200)
+        self.cookie=r.getheader('Set-Cookie').split(';')[0]
+
+    def test_auth_origin_scope_video_ranges_and_final_export(self):
+        self.assertEqual(self.request('/api/project',auth=False)[0].status,403)
+        self.assertEqual(self.request('/api/session',{'token':self.server.token},origin='https://untrusted.invalid')[0].status,403)
+        self.login()
+        r,raw=self.request('/api/project');self.assertEqual(r.status,200)
+        data=json.loads(raw);ids=[p['id'] for p in data['manifest']['pairs']]
+        self.assertEqual(self.request('/api/results')[0].status,400)
+        r,raw=self.request('/api/save',{'revision':0,'preferences':{'reviewer':'Expert','mode':'advanced','speed':.5},'pair':ids[0],'decision':'yes','comment':'Observed'})
+        self.assertEqual(r.status,200)
+        self.assertEqual(self.request('/api/save',{'revision':0,'pair':ids[1],'decision':'no'})[0].status,409)
+        r,_=self.request('/api/save',{'revision':1,'pair':ids[1],'decision':'no','comment':''})
+        self.assertEqual(r.status,200)
+        r,raw=self.request('/api/results');self.assertEqual(r.status,200);self.assertTrue(json.loads(raw)['final'])
+        media=next(iter(self.manifest['media']))
+        from urllib.parse import quote
+        self.connection.request('GET','/media?id='+quote(media,safe=''),headers={'Cookie':self.cookie,'Range':'bytes=0-3'})
+        response=self.connection.getresponse();self.assertEqual(response.status,206);self.assertEqual(len(response.read()),4)
+        self.assertEqual(self.request('/api/connection',{'id':'profile','host':'example.invalid','username':'reviewer','password':'must-not-persist'})[0].status,400)
+        self.assertNotIn('must-not-persist',(self.root/'client/client.json').read_text())
+
+    def test_recent_projects_and_independent_preferences(self):
+        self.login()
+        self.request('/api/save',{'revision':0,'preferences':{'reviewer':'Expert A','mode':'advanced','position':1,'speed':.5}})
+        catalog,payloads,provider=fixture(self.root)
+        build_review(catalog,payloads,provider,self.root/'other',title='Second project')
+        self.request('/api/open',{'path':str(self.root/'other')})
+        self.request('/api/save',{'revision':0,'preferences':{'reviewer':'Expert B','mode':'simple','position':0}})
+        _,raw=self.request('/api/open',{'path':str(self.path)})
+        prefs=json.loads(raw)['progress']['preferences']
+        self.assertEqual(prefs['reviewer'],'Expert A');self.assertEqual(prefs['mode'],'advanced');self.assertEqual(prefs['position'],1)
+        _,raw=self.request('/api/home');home=json.loads(raw)
+        self.assertEqual(len(home['recent']),2)
+        self.assertEqual(home['last_project'],str(self.path.resolve()))
+        self.assertEqual(self.request('/api/open',{'path':str(self.root/'missing/project.json')})[0].status,400)
+        self.assertFalse((self.root/'missing').exists())
+        self.assertEqual(self.workspace.project.path,self.path)
+
+    def test_connection_username_saved_without_secrets(self):
+        state=ClientState(self.root/'profile.json')
+        profile={'id':'one','host':'frontend.invalid','username':'reviewer01','endpoint':'/shared/project/connection.json','transport':'native','key_path':''}
+        state.connection(profile)
+        self.assertEqual(ClientState(state.path).data['connections'][0]['username'],'reviewer01')
+        for field in ('password','passphrase','token','private_key'):
+            with self.assertRaises(ValueError):state.connection(dict(profile,**{field:'secret'}))
+        self.assertNotIn('secret',state.path.read_text())

@@ -451,7 +451,8 @@ function render() {
       partialButton.title='Record a possible or variant correspondence for expert discussion';
       partialButton.onclick=()=>{try{togglePartial(ref.number);}catch(error){tell(error.message,true);}};
       const actions=document.createElement('div');actions.className='video-actions';actions.append(button,partialButton);
-      card.append(title,video('reference',ref.clip_id),file,actions);grid.append(card);
+      card.append(title,video('reference',ref.clip_id),file,actions);
+      (decision.expert_reviews || []).filter(r=>r.reference_id===ref.clip_id).forEach(r=>{const note=document.createElement('p');note.className='hint';note.textContent='Expert '+r.reviewer+' · '+r.decision.toUpperCase()+(r.comment?' · '+r.comment:'');card.append(note);});grid.append(card);
     });container.append(group);
   }
   clip.candidate_labels.forEach(label=>{
@@ -783,5 +784,41 @@ $('export').onclick=async()=>{
   catch(error){download({...payload(),batch,schema:'signcorra-pending-backup-v3'},'UNSAVED-backup');tell('Downloaded pending state backup. '+error.message,true);}
 };
 function download(value,suffix){const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));const anchor=document.createElement('a');anchor.href=url;anchor.download='SignCorra_'+batch+'_'+suffix+'.json';anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+// Expert results are scoped to a registered assignment, separate from a
+// whole-batch backup. The coordinator explicitly previews conflicts per pair.
+$('import-expert').onclick=()=>$('expert-file').click();
+$('expert-file').onchange=async event=>{const file=event.target.files?.[0];if(!file)return;try{
+  await save();if(Object.keys(dirtyClips).length)throw Error('Save or resolve current pending edits before importing expert results.');
+  await previewExpert(await file.text());
+}catch(error){tell(error.message,true);}finally{event.target.value='';}};
+async function previewExpert(text){
+  if(!reviewer.trim())throw Error('Enter your reviewer name before importing expert results.');
+  const preview=await api('/api/expert/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({results_text:text,reviewer})});
+  restoreContext={kind:'expert',text,preview,choices:{},edited:false};
+  $('recovery-panel').hidden=false;$('recovery-title').textContent='Preview expert results · '+preview.rows.length+' comparisons';$('recovery-body').replaceChildren();
+  const hint=document.createElement('p');hint.textContent='Only assigned comparisons can change. Original green/red choices, comments and reviewer attribution are preserved; expert evidence is recorded separately.';$('recovery-body').append(hint);
+  preview.rows.forEach(row=>{
+    const section=document.createElement('div');section.className='recovery-row';
+    const label=document.createElement('strong');label.textContent=row.source+' ↔ '+row.reference;
+    const info=document.createElement('p');info.textContent='Saved: '+row.current+' · Expert: '+row.incoming.decision.toUpperCase()+' · '+row.incoming.reviewer+' · '+row.incoming.comment;
+    const choice=document.createElement('select');
+    const options=row.action==='already_applied'?[['current','Already imported — keep current']]:row.action==='conflict'?[['','Choose a resolution'],['current','Keep current'],['expert','Use expert'],['defer','Defer']]:[['expert','Apply expert'],['current','Keep current'],['defer','Defer']];
+    options.forEach(([value,text])=>{const o=document.createElement('option');o.value=value;o.textContent=text;choice.append(o);});
+    choice.value=row.action==='conflict'?'':row.action==='already_applied'?'current':'expert';restoreContext.choices[row.pair_id]=choice.value;
+    choice.onchange=()=>{restoreContext.choices[row.pair_id]=choice.value;restoreContext.edited=true;};
+    section.append(label,info,choice);$('recovery-body').append(section);
+  });
+}
+const refreshOrdinaryRecovery=$('refresh-recovery').onclick,applyOrdinaryRecovery=$('apply-recovery').onclick;
+$('refresh-recovery').onclick=()=>restoreContext?.kind==='expert'?previewExpert(restoreContext.text).catch(error=>tell(error.message,true)):refreshOrdinaryRecovery();
+$('apply-recovery').onclick=async()=>{
+  if(restoreContext?.kind!=='expert')return applyOrdinaryRecovery();
+  try{
+    if(Object.keys(dirtyClips).length)throw Error('Save new local edits before applying expert results; then refresh this preview.');
+    const result=await api('/api/expert/commit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:restoreContext.preview.token,choices:restoreContext.choices,reviewer})});
+    restoreContext=null;$('recovery-body').textContent='Imported '+result.applied+' expert comparisons; '+result.deferred.length+' deferred. Original history is retained.';
+    await loadBatch(batch);await loadBatchProgress();
+  }catch(error){tell(error.message,true);}
+};
 window.addEventListener('beforeunload',event=>{if(Object.keys(dirtyClips).length || restoreContext?.edited){event.preventDefault();event.returnValue='Unsaved decisions';}});
 (async()=>{try{catalog=await api('/api/catalog');if(catalog.app_version)$('app-version').textContent='v'+catalog.app_version;if(!catalog.capabilities?.includes('clip-merge-v1'))throw Error('Server upgrade in progress. Keep your backup and reconnect after the shared server restarts.');Object.keys(catalog.batches).sort().forEach(name=>{const option=document.createElement('option');option.value=name;option.textContent=name;$('batch').append(option);});await loadBatch(Object.keys(catalog.batches).sort()[0]);loadBatchProgress();refreshRecoveryCount();}catch(error){tell(error.message,true);}})();

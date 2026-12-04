@@ -9,6 +9,7 @@ import unittest
 
 
 class ConnectorTests(unittest.TestCase):
+    @unittest.skipIf(os.name == 'nt', 'This shell connector harness is POSIX-specific')
     def test_host_trust_follows_project_and_owner_not_compute_node(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

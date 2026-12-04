@@ -1,0 +1,64 @@
+"""Exercise the built executable with a synthetic project; no researcher files."""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from portable import build_review
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--executable',type=Path,required=True)
+    args=parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix='SignCorra-smoke-') as tmp:
+        root=Path(tmp);media=root/'prepared.mp4';media.write_bytes(b'fake synthetic HTTP media fixture')
+        catalog={'batches':{'0001':[{'clip_id':'source01::x','candidate_labels':['source02::alpha'],'translation_raw':['alpha']}]},
+                 'reference_bank':{'source02::alpha':[{'clip_id':'source02::x','label':'source02::alpha','speaker':'A','resource':'source02'}]}}
+        payload={'batch':'0001','revision':1,'catalog_sha256':'a'*64,'states':{'source01::x':{'reviewed':True,'matches':{},'partial_matches':'1','flags':[]}}}
+        project=root/'Review α space';manifest=build_review(catalog,[payload],lambda kind,cid:media,project)
+        state=root/'client';log=(root/'runtime.log').open('w')
+        command=[str(args.executable.resolve()),'--project',str(project/'project/project.json'),'--state-dir',str(state),'--no-browser']
+        if os.name!='nt':command+=['--headless']
+        process=subprocess.Popen(command,stdout=log,stderr=log)
+        try:
+            runtime=state/'runtime.json'
+            for _ in range(120):
+                if process.poll() is not None:raise RuntimeError('Built app exited during startup: '+(root/'runtime.log').read_text())
+                if runtime.exists():break
+                time.sleep(.25)
+            if not runtime.exists():raise RuntimeError('Built app did not publish readiness')
+            info=json.loads(runtime.read_text());base='http://127.0.0.1:'+str(info['port'])
+            def call(path,body=None):
+                data=None if body is None else json.dumps(body).encode()
+                headers={'X-SignCorra-Token':info['token']}
+                if body is not None:headers.update({'Content-Type':'application/json','Origin':base})
+                with urllib.request.urlopen(urllib.request.Request(base+path,data,headers),timeout=10) as r:return r.read()
+            data=json.loads(call('/api/project'));assert data['manifest']['project_id']==manifest['project_id']
+            pair=manifest['pairs'][0]['id']
+            call('/api/save',{'revision':0,'preferences':{'reviewer':'Synthetic expert','mode':'advanced','speed':.5},'pair':pair,'decision':'yes','comment':'Synthetic only'})
+            results=json.loads(call('/api/results'));assert results['final'] and results['reviews'][pair]['decision']=='yes'
+            call('/api/shutdown',{})
+            process.wait(timeout=15);assert process.returncode==0
+            # Reopen the same project: resume reviewer, mode, speed and decisions.
+            process=subprocess.Popen(command,stdout=log,stderr=log)
+            for _ in range(120):
+                if process.poll() is not None:raise RuntimeError('Built app failed to resume')
+                if runtime.exists():break
+                time.sleep(.25)
+            info=json.loads(runtime.read_text());base='http://127.0.0.1:'+str(info['port'])
+            data=json.loads(call('/api/project'));prefs=data['progress']['preferences']
+            assert prefs['reviewer']=='Synthetic expert' and prefs['mode']=='advanced' and prefs['speed']==.5
+            assert data['progress']['reviews'][pair]['decision']=='yes'
+            call('/api/shutdown',{});process.wait(timeout=15);assert process.returncode==0
+            print('PASS: native executable startup, local HTTP, YES/comment, final export and persisted resume')
+        finally:
+            if process.poll() is None:process.terminate();process.wait(timeout=10)
+            log.close()
+
+
+if __name__=='__main__':main()

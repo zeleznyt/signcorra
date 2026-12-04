@@ -1,0 +1,312 @@
+"""Portable YES/NO review projects and strict expert-result validation.
+
+A project assigns exact source/reference pairs. Media names are filesystem-safe
+hashes; original namespaced IDs and reference numbers never become filenames or
+get renumbered. Only yellow per-video partial selections from reviewed source
+items enter an expert package. Matching/negative reference videos are excluded;
+source recordings remain necessary comparison context. A reference shared by
+several source cases is copied once, but each relationship is judged separately.
+
+Project identity hashes the canonical immutable manifest, including assignment,
+baseline states, media SHA-256 values and original catalog identity. Local view
+preferences/progress live separately. Expert output contains only permitted pair
+IDs, YES/NO decisions, comments and self-reported attribution. No credentials or
+machine paths are needed. A final export requires every assigned pair to have a
+YES/NO decision. Draft autosaves can contain pending pairs and are not final.
+
+Normal shared-server annotations are never written by the package exporter.
+Returned results require a separate explicit, scoped preview/commit operation.
+"""
+import copy
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import tempfile
+import threading
+
+SCHEMA = 'signcorra-review-project-v1'
+RESULT_SCHEMA = 'signcorra-expert-results-v1'
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def canonical(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode('utf-8')
+
+
+def sha(value):
+    return hashlib.sha256(value).hexdigest()
+
+
+def atomic(path, value):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix='.'+path.name, dir=path.parent)
+    try:
+        with os.fdopen(fd, 'wb') as stream:
+            stream.write(json.dumps(value, ensure_ascii=False, indent=2).encode('utf-8')+b'\n')
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+        if os.name != 'nt':
+            directory = os.open(path.parent, os.O_RDONLY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def pair_id(source, reference):
+    return sha(canonical([source, reference]))
+
+
+def project_id(manifest):
+    return sha(canonical({k: v for k, v in manifest.items() if k != 'project_id'}))
+
+
+def safe_media(root, relative):
+    if not isinstance(relative, str) or not relative or '\\' in relative or ':' in relative:
+        raise ValueError('Unsafe portable media path')
+    parts = Path(relative)
+    if parts.is_absolute() or '..' in parts.parts:
+        raise ValueError('Media paths must remain inside the project')
+    path = (Path(root)/parts).resolve()
+    if not path.is_relative_to(Path(root).resolve()):
+        raise ValueError('Media path escapes project folder')
+    return path
+
+
+def validate_manifest(manifest):
+    if manifest.get('schema') != SCHEMA or manifest.get('project_id') != project_id(manifest):
+        raise ValueError('Review project identity is invalid')
+    pairs = manifest.get('pairs')
+    media = manifest.get('media')
+    if not isinstance(pairs, list) or not pairs or not isinstance(media, dict):
+        raise ValueError('Project needs assigned comparisons and media')
+    seen = set()
+    for pair in pairs:
+        if pair.get('id') != pair_id(pair.get('source'), pair.get('reference')) or pair['id'] in seen:
+            raise ValueError('Duplicate or invalid comparison identity')
+        seen.add(pair['id'])
+        if pair['source'] not in media or pair['reference'] not in media:
+            raise ValueError('Comparison media is missing')
+        if type(pair.get('number')) is not int or pair['number'] < 1:
+            raise ValueError('Original reference number is required')
+    for record in media.values():
+        safe_media(Path.cwd(), record['file'])
+        if type(record.get('bytes')) is not int or record['bytes'] < 0:
+            raise ValueError('Invalid media size')
+        digest = record.get('sha256', '')
+        if len(digest) != 64 or any(c not in '0123456789abcdef' for c in digest):
+            raise ValueError('Invalid media hash')
+    return manifest
+
+
+def build_review(catalog, payloads, media_provider, output, *, title='Expert review', other_issues='error', allow_incomplete=False):
+    """Build from frozen caller-supplied snapshots; media_provider returns MP4s.
+
+    This is also used with synthetic fixtures. It refuses to decide silently
+    what to do with item-level issues lacking yellow videos. `separate` records
+    such cases for the coordinator, without adding green/red reference media.
+    Caller must verify its input snapshots did not change during a real export.
+    """
+    from server import references, numbers
+    if other_issues not in ('error', 'separate'):
+        raise ValueError('other_issues must be error or separate')
+    output = Path(output).resolve()
+    if output.exists():
+        raise FileExistsError(output)
+    states = {}
+    revisions = {}
+    catalog_hashes = set()
+    for payload in payloads:
+        name = payload['batch']
+        if name in revisions:
+            raise ValueError('Duplicate batch snapshot')
+        revisions[name] = payload['revision']
+        catalog_hashes.add(payload['catalog_sha256'])
+        for clip, state in payload['states'].items():
+            if clip in states:
+                raise ValueError('Duplicate source state')
+            states[clip] = state
+    if len(catalog_hashes) != 1:
+        raise ValueError('Use one frozen catalog')
+    all_items = [(batch, item) for batch, items in catalog['batches'].items() for item in items]
+    if not allow_incomplete and any(not states.get(item['clip_id'], {}).get('reviewed') for _, item in all_items):
+        raise ValueError('Finish annotation before creating the final expert package')
+    pairs = []
+    baselines = {}
+    separate = []
+    wanted = {}
+    for batch, item in all_items:
+        source = item['clip_id']
+        state = states.get(source, {})
+        if not state.get('reviewed'):
+            continue
+        refs = references(catalog, item)
+        partial = numbers(state.get('partial_matches', ''), len(refs))
+        issues = sorted(set(state.get('flags', [])) - {'no_match', 'partial_group'})
+        if issues and not partial:
+            separate.append({'source': source, 'batch': batch, 'issues': issues})
+        if not partial:
+            continue
+        baselines[source] = {'batch': batch, 'revision': revisions[batch], 'state': copy.deepcopy(state),
+                             'reference_order': [r['clip_id'] for r in refs]}
+        wanted[source] = ('source', item)
+        for n in partial:
+            reference = refs[n-1]
+            wanted[reference['clip_id']] = ('reference', reference)
+            group = catalog.get('reference_groups', {}).get(reference['label'], {})
+            pairs.append({'id': pair_id(source, reference['clip_id']), 'source': source,
+                          'reference': reference['clip_id'], 'number': n, 'batch': batch,
+                          'source_labels': item['translation_raw'], 'reference_label': group.get('label', reference['label']),
+                          'reference_resource': reference.get('resource', ''), 'speaker': reference.get('speaker', 'unknown'),
+                          'source_comment': state.get('notes', '')})
+    if separate and other_issues == 'error':
+        raise ValueError(str(len(separate))+' source items have issue flags without yellow references; choose separate handling explicitly')
+    if not pairs:
+        raise ValueError('No reviewed yellow reference selections to export')
+    output.parent.mkdir(parents=True, exist_ok=True)
+    stage = Path(tempfile.mkdtemp(prefix='.'+output.name+'-', dir=output.parent))
+    try:
+        media = {}
+        for identity, (kind, record) in wanted.items():
+            original = Path(media_provider(kind, identity))
+            if not original.is_file():
+                raise ValueError('Prepared playback file is missing')
+            relative = 'videos/'+('source' if kind == 'source' else 'reference')+'/'+sha(identity.encode())+'.mp4'
+            target = stage/relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(original, target)
+            digest = sha(target.read_bytes())
+            if digest != sha(original.read_bytes()):
+                raise ValueError('Media changed during export')
+            media[identity] = {'file': relative, 'sha256': digest, 'bytes': target.stat().st_size}
+        manifest = {'schema': SCHEMA, 'title': title, 'created_at': now(), 'catalog_sha256': next(iter(catalog_hashes)),
+                    'purpose': 'expert', 'pairs': pairs, 'media': media, 'baselines': baselines,
+                    'separate_issues': separate, 'default_mode': 'simple'}
+        manifest['project_id'] = project_id(manifest)
+        atomic(stage/'project/project.json', manifest)
+        (stage/'results').mkdir()
+        (stage/'READ_ME_FIRST.txt').write_text('Open SignCorra.exe on Windows (or the supplied Linux launcher).\nEnter your name, confirm the supplied local data, and review each comparison.\nUse YES or NO, with optional comments. Work saves automatically.\nFinish & export results creates the JSON to send back. Keep it outside this folder.\nKeep this folder until your coordinator confirms the returned file was imported.\n', encoding='utf-8')
+        os.rename(stage, output)
+        return manifest
+    finally:
+        if stage.exists():
+            shutil.rmtree(stage)
+
+
+def validate_results(manifest, value):
+    validate_manifest(manifest)
+    if value.get('schema') != RESULT_SCHEMA or value.get('project_id') != manifest['project_id'] or value.get('catalog_sha256') != manifest['catalog_sha256']:
+        raise ValueError('Results belong to a different project/catalog')
+    assigned = {p['id']: p for p in manifest['pairs']}
+    records = value.get('reviews')
+    if value.get('final') is not True or not isinstance(records, dict) or set(records) != set(assigned):
+        raise ValueError('Final results must cover exactly the assigned comparisons')
+    for identity, review in records.items():
+        if review.get('decision') not in ('yes', 'no'):
+            raise ValueError('Every comparison needs YES or NO')
+        if not isinstance(review.get('comment'), str) or len(review['comment']) > 10000:
+            raise ValueError('Invalid comment')
+        if not isinstance(review.get('reviewer'), str) or not review['reviewer'].strip() or len(review['reviewer']) > 200:
+            raise ValueError('Enter an annotator name')
+        if not isinstance(review.get('reviewed_at'), str) or not review['reviewed_at']:
+            raise ValueError('Review time missing')
+    return value
+
+
+class ReviewProject:
+    """One local project; caller holds its process lock for the open lifetime."""
+    def __init__(self, manifest_path):
+        self.path = Path(manifest_path).resolve()
+        self.root = self.path.parent.parent
+        self.manifest = validate_manifest(json.loads(self.path.read_text(encoding='utf-8')))
+        self.lock = threading.RLock()
+        self.pairs = {p['id']: p for p in self.manifest['pairs']}
+        self.progress_path = self.path.parent/'progress.json'
+        self.verified_media = {}
+        for item in self.manifest['media'].values():
+            if not safe_media(self.root, item['file']).is_file():
+                raise ValueError('A project video is missing; locate the complete project folder')
+        self.progress = json.loads(self.progress_path.read_text(encoding='utf-8')) if self.progress_path.exists() else {'project_id': self.manifest['project_id'], 'revision': 0, 'reviews': {}, 'preferences': {'reviewer': '', 'mode': 'simple', 'position': 0, 'speed': 1, 'loop': True}}
+        if self.progress.get('project_id') != self.manifest['project_id']:
+            raise ValueError('Saved progress belongs to another review project')
+
+    def data(self):
+        with self.lock:
+            return {'manifest': self.manifest, 'progress': copy.deepcopy(self.progress)}
+
+    def save(self, request):
+        with self.lock:
+            if request.get('revision') != self.progress['revision']:
+                raise ValueError('Another tab saved this project. Reload before continuing; your latest edit was not saved.')
+            proposed = copy.deepcopy(self.progress)
+            for key, value in request.get('preferences', {}).items():
+                if key not in ('reviewer', 'mode', 'position', 'speed', 'loop'):
+                    raise ValueError('Unknown preference')
+                if key == 'reviewer' and (not isinstance(value, str) or len(value) > 200):
+                    raise ValueError('Invalid annotator name')
+                if key == 'mode' and value not in ('simple', 'advanced'):
+                    raise ValueError('Invalid mode')
+                if key == 'position' and (type(value) is not int or not 0 <= value < len(self.pairs)):
+                    raise ValueError('Invalid position')
+                if key == 'speed' and value not in (.5, .75, 1):
+                    raise ValueError('Invalid playback speed')
+                if key == 'loop' and type(value) is not bool:
+                    raise ValueError('Invalid loop setting')
+                proposed['preferences'][key] = value
+            if 'pair' in request:
+                identity = request['pair']
+                if identity not in self.pairs:
+                    raise ValueError('Comparison is outside this assignment')
+                decision = request.get('decision')
+                if decision not in (None, 'yes', 'no'):
+                    raise ValueError('Use YES or NO')
+                comment = request.get('comment', '')
+                if not isinstance(comment, str) or len(comment) > 10000:
+                    raise ValueError('Invalid comment')
+                reviewer = request.get('pair_reviewer', proposed['preferences']['reviewer'])
+                if not isinstance(reviewer, str) or len(reviewer) > 200:
+                    raise ValueError('Invalid pair reviewer')
+                reviewer = reviewer.strip()
+                if decision and not reviewer:
+                    raise ValueError('Enter your annotator name first')
+                old = proposed['reviews'].get(identity, {})
+                # A view/name preference change never reattributes old reviews.
+                same = old.get('decision') == decision and old.get('comment', '') == comment
+                proposed['reviews'][identity] = old if same and old else {'decision': decision, 'comment': comment, 'reviewer': reviewer, 'reviewed_at': now() if decision else None}
+            if proposed == self.progress:
+                return copy.deepcopy(self.progress)
+            proposed['revision'] += 1
+            atomic(self.path.parent/'history'/('{:08d}.json'.format(proposed['revision'])), proposed)
+            atomic(self.progress_path, proposed)
+            self.progress = proposed
+            return copy.deepcopy(self.progress)
+
+    def media(self, identity):
+        record = self.manifest['media'][identity]
+        path = safe_media(self.root, record['file'])
+        st = path.stat()
+        stamp = (st.st_size, st.st_mtime_ns)
+        if self.verified_media.get(identity) != stamp:
+            if st.st_size != record['bytes'] or sha(path.read_bytes()) != record['sha256']:
+                raise ValueError('Project video changed; do not review substituted media')
+            self.verified_media[identity] = stamp
+        return path
+
+    def results(self):
+        with self.lock:
+            value = {'schema': RESULT_SCHEMA, 'project_id': self.manifest['project_id'],
+                     'catalog_sha256': self.manifest['catalog_sha256'], 'final': True,
+                     'exported_at': now(), 'reviews': copy.deepcopy(self.progress['reviews'])}
+            validate_results(self.manifest, value)
+            return value

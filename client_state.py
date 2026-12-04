@@ -1,0 +1,43 @@
+"""Personal recent-project/connection preferences; never part of a data export.
+
+Only nonsecret connection fields are accepted. Passwords/passphrases/tokens/key
+contents are not persisted. A key path is local metadata, not the private key.
+Separate user profiles prevent mode/name choices replacing a collaborator's.
+"""
+from pathlib import Path
+import json
+from portable import atomic, now
+
+
+class ClientState:
+    PROFILE_FIELDS = {'id', 'name', 'host', 'username', 'endpoint', 'key_path', 'transport'}
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.data = json.loads(self.path.read_text(encoding='utf-8')) if self.path.exists() else {'recent': [], 'last_project': None, 'reviewer': '', 'connections': []}
+
+    def opened(self, path, title):
+        path = str(Path(path).resolve())
+        recent = [p for p in self.data['recent'] if p['path'] != path]
+        self.data['recent'] = [{'path': path, 'title': title, 'opened_at': now()}]+recent[:19]
+        self.data['last_project'] = path
+        self.save()
+
+    def reviewer(self, name):
+        if not isinstance(name, str) or len(name) > 200:
+            raise ValueError('Invalid reviewer')
+        self.data['reviewer'] = name
+        self.save()
+
+    def connection(self, profile):
+        if not isinstance(profile, dict) or set(profile)-self.PROFILE_FIELDS:
+            raise ValueError('Connection profiles may contain nonsecret fields only; passwords are never saved')
+        if any(not isinstance(value, str) or len(value) > 4096 for value in profile.values()):
+            raise ValueError('Invalid connection profile')
+        if not profile.get('id') or not profile.get('host') or not profile.get('username'):
+            raise ValueError('Host and username are required')
+        self.data['connections'] = [p for p in self.data['connections'] if p['id'] != profile['id']]+[dict(profile)]
+        self.save()
+
+    def save(self):
+        atomic(self.path, self.data)

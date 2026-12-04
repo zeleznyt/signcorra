@@ -1,0 +1,115 @@
+# Offline expert review
+
+## For the reviewer
+
+1. Extract the complete supplied folder using **Extract all**. Keep the videos and
+   app together; launching directly inside a ZIP is not supported.
+2. Open **SignCorra.exe** on Windows. The browser opens locally. No SSH, cluster
+   account, Python installation or FFmpeg installation is needed for this package.
+3. Enter your annotator name. The supplied data are already selected. Use **YES**
+   or **NO** for each source/reference comparison and add any useful comment.
+4. **Previous**, **Next** and **Next unfinished** let you revisit comparisons.
+   Work saves on this computer. The next launch resumes the same project.
+5. **Finish & export results** downloads one JSON when every comparison has a
+   YES/NO decision. Save it outside the review folder and send it to the coordinator.
+6. Use **Close app**. Keep the folder until the coordinator confirms import; then
+   it can be deleted. Deleting the project also deletes its local progress/history.
+
+Simple and Advanced modes use the same decisions. Advanced adds the assignment
+list and exact identifiers; it never broadens the assignment. Changing mode or
+annotator preference does not reattribute earlier decisions. If another expert
+edits a decision/comment, its latest attribution changes and prior versions remain
+in local history. A comment without YES/NO does not complete the comparison.
+
+Recent projects let you switch between supplied projects. Each remembers its own
+annotator, mode, last comparison, speed and loop settings. **Open project** uses a
+native file dialog in desktop builds; choose the project's `project/project.json`.
+The path field is also available for command-line/headless use. A missing/moved
+folder needs locating, not recreating: never discard existing progress to reopen it.
+
+The local workspace can recover unsent browser edits explicitly. If a red save
+error appears, keep the page open and download the unsent backup before retrying.
+The normal final export reads saved work and refuses incomplete assignments.
+
+## For the coordinator
+
+Finish the initial review and agree a freeze before creating the final package.
+The export scope is **yellow reference-video selections**, not source-card colors.
+Include the necessary source clips as comparison context. A reference can be green
+for one source but yellow for another: it is included only for its assigned yellow
+relationship, and a physical video shared by tasks is copied once.
+
+Obtain the target OS's desktop runtime, extract it, and run from the source tree:
+
+```bash
+python3 scripts/export_review.py \
+  --config /workspace/deployment/config.json \
+  --runtime /downloads/SignCorra \
+  --output /workspace/exports/review-package
+```
+
+This creates:
+
+```text
+review-package/
+  SignCorra.exe              Windows runtime (Linux runtime is named SignCorra)
+  app/                      Bundled runtime and app/source/ source snapshot
+  videos/source/            Source comparison clips
+  videos/reference/         Assigned reference clips only
+  project/project.json      Immutable assignment, IDs and baselines
+  project/progress.json     Created locally during review
+  project/history/          Local review revisions
+  results/                  Optional destination for returned results
+  READ_ME_FIRST.txt
+```
+
+All generated filenames avoid spaces and unsafe namespace characters. Original
+IDs remain unchanged in metadata. No SSH credentials, original storage paths or
+personal connection profiles are needed in the package. Real study data never
+belong in the public software repository or public build artifacts.
+
+Item-level issues with **no yellow reference video** need a separate decision.
+The exporter stops rather than silently dropping them. Use `--other-issues separate`
+only after deciding to keep those cases on a separate coordinator list. This does
+not include green/red reference recordings. The `separate_issues` list remains in
+the project manifest. `--allow-incomplete` is for an explicitly intended pilot;
+it is not a substitute for freezing a final annotation set.
+
+If playback copies are missing, the operator export prepares them using the
+existing configured media toolchain; the reviewer package itself never converts
+videos. Do not mix catalogs or change reference order. The exporter checks that
+input snapshots did not change during copying, and registers the assignment under
+`<decisions_dir>/expert_packages/<project_id>/project.json`. Preserve this registry
+with the original snapshots: return import trusts registered scope, not scope
+invented inside a returned file.
+
+Without `--runtime` the command produces a data project only. This developer
+project can be opened with `python3 desktop.py --project /path/project/project.json`;
+it is not a ready-to-launch Windows distribution.
+
+## Import the returned JSON
+
+In the original shared app, enter your coordinator reviewer name and use **Import
+expert results**. Preview each assigned comparison and its comment. Independent
+partial-to-YES/NO results are ready to apply; same-pair changes since assignment
+require **Keep current**, **Use expert** or **Defer**. Refresh stale previews.
+
+Only assigned pairs change. Existing green/red reference choices, unrelated notes
+and original reviewer attribution remain. Expert names, dates, comments, result
+hash and import attribution are recorded separately under `expert_reviews`.
+Manual source-level issues remain unresolved until explicitly handled. Returning
+YES/NO for a reference is not an implicit class-level benchmark scoring policy.
+
+Original uploads and preview/commit evidence are retained. Reimporting the same
+result is idempotent. Batch writes are individually atomic; a crash between batches
+can be retried using per-pair import receipts. Keep originals and adjudicated
+versions for the paper. Do not treat the shared initial pass as independent
+inter-annotator agreement data.
+
+## Platform validation
+
+The Windows desktop target is **Windows 10/11 x64**; Linux is a separate native
+build using the same project format. Build and automated checks on hosted Windows
+runners do not replace a real Windows 10/11 browser/folder-dialog test. Test the
+complete workflow on a colleague's machine before giving a real assignment to an
+expert. Other OS versions/architectures need separate validation.

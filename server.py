@@ -34,6 +34,8 @@ import threading
 import copy
 import uuid
 import merge
+import expert_import
+from file_lock import FileLock
 from review_policy import classify_record, classify_payload
 from urllib.parse import unquote, urlsplit
 from catalog import resources, relative_file, read_json
@@ -54,18 +56,22 @@ def atomic_json(path, value, mode=0o600):
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix='.' + path.name, dir=str(path.parent))
     try:
-        os.fchmod(fd, mode)
+        if os.name == 'nt':
+            os.chmod(temporary, mode)
+        else:
+            os.fchmod(fd, mode)
         with os.fdopen(fd, 'w') as stream:
             json.dump(value, stream, ensure_ascii=False, indent=2)
             stream.write('\n')
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, path)
-        directory = os.open(str(path.parent), os.O_RDONLY)
-        try:
-            os.fsync(directory)
-        finally:
-            os.close(directory)
+        if os.name != 'nt':
+            directory = os.open(str(path.parent), os.O_RDONLY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
@@ -190,6 +196,12 @@ def decisions(catalog, batch, states, reviewer):
         notes = state.get('notes', '')
         if not isinstance(notes, str) or len(notes) > 10000:
             raise ValueError('Invalid notes')
+        expert_reviews = state.get('expert_reviews', [])
+        if not isinstance(expert_reviews, list) or len(expert_reviews) > 10000:
+            raise ValueError('Invalid expert review evidence')
+        for expert in expert_reviews:
+            if not isinstance(expert, dict) or expert.get('reference_id') not in {r['clip_id'] for r in refs} or expert.get('decision') not in ('yes','no') or not isinstance(expert.get('comment'), str) or len(expert['comment']) > 10000:
+                raise ValueError('Invalid expert comparison evidence')
         records.append(classify_record({'clip_id': item['clip_id'], 'assigned_label': item['assigned_label'],
                         'translation_raw': item['translation_raw'], 'equivalent_matches': associations,
                         'matching_mode': matching_mode, 'item_matches': item_matches,
@@ -201,6 +213,7 @@ def decisions(catalog, batch, states, reviewer):
                         'accepted_groups': accepted,
                         'assigned_label_selected': item['assigned_label'] in accepted,
                         'flags': flags, 'notes': notes, 'reviewed': reviewed,
+                        'expert_reviews': state.get('expert_reviews', []),
                         'reviewer': reviewed_by, 'reviewed_at': state.get('reviewed_at'),
                         'edited_by': state.get('edited_by', ''), 'edited_at': state.get('edited_at')}))
     return records
@@ -587,10 +600,17 @@ class Handler(BaseHTTPRequestHandler):
                 return
             route = urlsplit(self.path).path
             length = int(self.headers.get('Content-Length', '0'))
-            if not 0 < length <= (20_000_000 if route.startswith('/api/recovery/') else 2_000_000):
+            if not 0 < length <= (20_000_000 if route.startswith(('/api/recovery/', '/api/expert/')) else 2_000_000):
                 raise ValueError('Invalid request size')
             body = json.loads(self.rfile.read(length))
             if not isinstance(body, dict): raise ValueError('JSON request must be an object')
+            if route == '/api/expert/preview':
+                return self.json_response(expert_import.preview(self.server.app, body))
+            if route == '/api/expert/commit':
+                result = expert_import.commit(self.server.app, body)
+                if result is None:
+                    return self.json_response({'error':'Saved annotations changed. Refresh the expert preview before applying.', 'kind':'preview_stale'},409)
+                return self.json_response(result)
             if route == '/api/recovery/preview':
                 return self.json_response(self.server.app.recovery_preview(body))
             if route == '/api/recovery/commit':
@@ -708,9 +728,7 @@ def main():
         app.catalog_hash, len(app.media['source']), len(app.media['reference'])), flush=True)
     if args.check:
         return
-    import fcntl
-    with (app.state_dir / '.server.lock').open('a') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with FileLock(app.state_dir / '.server.lock'):
         server = ThreadingHTTPServer(('127.0.0.1', int(config.get('port', 8787))), Handler)
         server.app = app
         print('Ready at http://127.0.0.1:{}'.format(server.server_port), flush=True)
