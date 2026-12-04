@@ -251,10 +251,18 @@ function changed(invalidate=true) {
   else{saveIndicator('pending','Unsaved changes');tell('Changes pending server save…');}
   clearTimeout(timer);timer=setTimeout(()=>save().catch(()=>{}),600);navigation();
 }
+function applyPlaybackSpeed(node) {
+  const rate=Number($('speed').value);
+  // load() resets the current rate to defaultPlaybackRate. Set both so a new
+  // source/preload keeps the selected speed, including native play controls.
+  node.defaultPlaybackRate=rate;node.playbackRate=rate;
+}
 function video(kind, clip) {
   const node=document.createElement('video'); node.src='/media/'+kind+'/'+encodeURIComponent(clip);
   node.preload='auto'; node.muted=true; node.controls=true; node.playsInline=true; node.loop=$('loop').checked;
-  node.playbackRate=Number($('speed').value);
+  applyPlaybackSpeed(node);
+  node.addEventListener('loadedmetadata',()=>applyPlaybackSpeed(node));
+  node.addEventListener('play',()=>applyPlaybackSpeed(node));
   node.onerror=() => tell('Video unavailable: '+clip+'. Check the server log. First playback may wait for conversion.',true);
   return node;
 }
@@ -485,7 +493,7 @@ $('mark').onclick=()=>{try{ensureWholeItemSelection();syncSelectionFlags();state
   state().reviewed=true;state().reviewed_by=reviewer;state().reviewed_at=new Date().toISOString();changed(false);save().catch(()=>{});}catch(error){tell(error.message,true);}};
 $('retry').onclick=()=>save().then(()=>{if(blockedClips.size)showRecoverySources();}).catch(error=>tell(error.message,true));
 $('previous').onclick=()=>{current=Math.max(0,current-1);active=0;render();};$('next').onclick=()=>{current=Math.min(items.length-1,current+1);active=0;render();};
-$('speed').onchange=()=>document.querySelectorAll('video').forEach(node=>node.playbackRate=Number($('speed').value));
+$('speed').onchange=()=>document.querySelectorAll('video').forEach(applyPlaybackSpeed);
 $('loop').onchange=()=>document.querySelectorAll('video').forEach(node=>node.loop=$('loop').checked);
 /** Recovery UI uses the same server-side three-way plan as live autosave.
  * Uploaded originals are durable before preview. Every commit pins a revision;
@@ -746,7 +754,7 @@ async function playVideos(fromStart) {
     if(fromStart){status.textContent='Preparing all videos at the start… First use may take a little longer.';await resetVideos(videos,request);}
     if(request!==playbackGeneration)return;
     status.textContent='Starting all videos…';
-    const results=await Promise.allSettled(videos.map(node=>{node.muted=true;return node.play();}));
+    const results=await Promise.allSettled(videos.map(node=>{node.muted=true;applyPlaybackSpeed(node);return node.play();}));
     if(request!==playbackGeneration || !videos.every(node=>node.isConnected))return;
     const failed=results.filter(result=>result.status==='rejected').length;
     status.textContent=failed ? failed+' videos could not start. Retry or use individual controls.' : 'Playing all videos. Playback is approximate, not frame-locked.';

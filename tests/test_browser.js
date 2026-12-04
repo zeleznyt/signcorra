@@ -21,7 +21,7 @@ async function browserTests() {
       querySelector(selector){return this.descendants().find(node=>matches(node,selector));}
       setAttribute(key,value){this[key]=value;}
       addEventListener(key,fn){this.handlers[key]=fn;}removeEventListener(key){delete this.handlers[key];}
-      load(){this.networkState=1;this.readyState=4;Promise.resolve().then(()=>{this.handlers.loadeddata?.();this.handlers.canplaythrough?.();});}
+      load(){this.playbackRate=this.defaultPlaybackRate || 1;this.networkState=1;this.readyState=4;Promise.resolve().then(()=>{this.handlers.loadeddata?.();this.handlers.canplaythrough?.();});}
       pause(){this.paused=true;}play(){this.paused=false;return Promise.resolve();}
     }
     for(const match of HTML.matchAll(/id="([^"]+)"/g)){const node=new Element(match[1]==='batch'?'select':'div');node.id=match[1];node.root=true;roots.push(node);}
@@ -41,6 +41,8 @@ async function browserTests() {
       for(let i=0;i<30;i++)await Promise.resolve();
       const cards=document.querySelectorAll('[data-number]');check(cards.length===2,'Render one card per signer');
       check(document.querySelectorAll('video').every(node=>node.paused && node.readyState===4),'Videos preload paused');
+      byId.get('speed').value='0.5';byId.get('speed').onchange();
+      check(document.querySelectorAll('video').every(node=>node.playbackRate===0.5 && node.defaultPlaybackRate===0.5),'Speed updates both current and default media rate');
       byId.get('reviewer').oninput({target:{value:'Reviewer'}});
       cards[0].querySelector('[data-match]').onclick();check(cards[0].classes.has('review-matched'),'Match highlights immediately');
       check(document.querySelectorAll('[data-item-flag]').find(input=>input.dataset.itemFlag==='partial_group').checked,'Existing subset outcome ticks automatically without reloading videos');
@@ -51,6 +53,9 @@ async function browserTests() {
       byId.get('search-sign').value='alternative';byId.get('search-button').onclick();
       const result=document.querySelectorAll('[data-search-clip]')[0];check(result.classes.has('review-flagged'),'Search result has saved partial status');
       await result.onclick();check(byId.get('reviewer').value==='Reviewer','Search preserves active reviewer');
+      check(document.querySelectorAll('video').every(node=>node.playbackRate===0.5),'Newly opened and preloaded videos keep half speed');
+      const reloadedVideo=document.querySelectorAll('video')[0];reloadedVideo.playbackRate=1;reloadedVideo.handlers.loadedmetadata();
+      check(reloadedVideo.playbackRate===0.5,'Metadata readiness reapplies the current speed setting');
       check(byId.get('source-labels').textContent==='alpha / alternative','Original alternatives appear together');
       saved.revision++; // Simulate another reviewer saving the same batch.
       document.querySelectorAll('[data-number]')[1].querySelector('[data-match]').onclick();

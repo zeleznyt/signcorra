@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Preserve the selected playback speed when opening/preloading a new clip and
+  starting playback, by synchronizing current and default media rates.
+
 - Automatically tick/clear existing selection-based outcome and issue checkboxes;
   preserve manual expert issues and explicit no-match confirmation.
 
