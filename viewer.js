@@ -138,7 +138,16 @@ function tell(text,error=false) {
   $('status').textContent=text;$('status').classList.toggle('error',error);
   if(error){const overlay=$('warning-overlay');$('warning-message').textContent=text;overlay.classList.remove('visible');void overlay.offsetWidth;overlay.classList.add('visible');clearTimeout(warningTimer);warningTimer=setTimeout(()=>overlay.classList.remove('visible'),warningDuration(text));}
 }
-$('warning-close').onclick=()=>{clearTimeout(warningTimer);$('warning-overlay').classList.remove('visible');};
+function dismissWarning() {clearTimeout(warningTimer);$('warning-overlay').classList.remove('visible');}
+$('warning-close').onclick=dismissWarning;
+// The overlay is pointer-through, so targets beneath its text are not children
+// of the message. Check its screen bounds, in capture phase, without consuming
+// the gesture. A new warning caused by that same click must remain visible.
+window.addEventListener('pointerdown',event=>{
+  if(!$('warning-overlay').classList.contains('visible'))return;
+  const box=$('warning-content').getBoundingClientRect();
+  if(event.clientX<box.left || event.clientX>box.right || event.clientY<box.top || event.clientY>box.bottom)dismissWarning();
+},true);
 async function api(path, options) {
   const response = await fetch(path, options), value = await response.json();
   if (!response.ok) { const error = Error(value.kind==='preview_stale'?value.error:response.status===409?conflictMessage():(value.error || response.statusText)); error.conflict=response.status===409;error.status=response.status;error.kind=value.kind; throw error; }

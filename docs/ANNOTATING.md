@@ -26,7 +26,7 @@ A sampled view uses the first stable catalog recording for each resource/class/s
 - Partial-only review can be completed; it remains flagged for adjudication.
 - Changing evidence after completion returns the item to draft.
 
-Warnings appear over the page, permit underlying interaction and can be closed with ×. Short messages fade after 1.5 seconds; longer messages stay for an estimated reading time (up to 30 seconds). Save failures also remain visible in the status line; dismissing a warning does not save pending edits.
+Warnings appear over the page, permit underlying interaction and can be closed with × or by clicking outside the message. Outside clicks continue to the app. Short messages fade after 1.5 seconds; longer messages stay for an estimated reading time (up to 30 seconds). Save failures also remain visible in the status line; dismissing a warning does not save pending edits.
 
 ## Progress and collaboration
 

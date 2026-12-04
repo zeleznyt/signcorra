@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Dismiss warning overlays immediately on an outside click without blocking the
+  underlying action or clearing persistent save-error status.
+
 - Preserve the selected playback speed when opening/preloading a new clip and
   starting playback, by synchronizing current and default media rates.
 

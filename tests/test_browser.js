@@ -10,7 +10,7 @@ async function browserTests() {
     const byId=new Map(),roots=[],storage=new Map();
     const matches=(node,selector)=>selector==='video'?node.tag==='video':selector==='button'?node.tag==='button':selector.startsWith('[data-')?Object.hasOwn(node.dataset,selector.slice(6,-1).replace(/-([a-z])/g,(_,c)=>c.toUpperCase())):false;
     class Element {
-      constructor(tag){this.tag=tag;this.children=[];this.dataset={};this.classes=new Set();this.parent=null;this.root=false;this.value='';this.hidden=false;this.readyState=0;this.networkState=0;this.currentTime=0;this.seeking=false;this.handlers={};this.classList={toggle:(k,on)=>{if(on===undefined)on=!this.classes.has(k);on?this.classes.add(k):this.classes.delete(k);},add:k=>this.classes.add(k),remove:k=>this.classes.delete(k)};}
+      constructor(tag){this.tag=tag;this.children=[];this.dataset={};this.classes=new Set();this.parent=null;this.root=false;this.value='';this.hidden=false;this.readyState=0;this.networkState=0;this.currentTime=0;this.seeking=false;this.handlers={};this.classList={toggle:(k,on)=>{if(on===undefined)on=!this.classes.has(k);on?this.classes.add(k):this.classes.delete(k);},add:k=>this.classes.add(k),remove:k=>this.classes.delete(k),contains:k=>this.classes.has(k)};}
       set id(value){this._id=value;byId.set(value,this);}get id(){return this._id;}
       get isConnected(){return this.root || !!this.parent?.isConnected;}
       set textContent(value){this._text=value;}get textContent(){return this._text || '';}
@@ -20,6 +20,7 @@ async function browserTests() {
       descendants(){return this.children.flatMap(node=>[node,...node.descendants()]);}
       querySelector(selector){return this.descendants().find(node=>matches(node,selector));}
       setAttribute(key,value){this[key]=value;}
+      getBoundingClientRect(){return {left:100,right:500,top:100,bottom:300};}
       addEventListener(key,fn){this.handlers[key]=fn;}removeEventListener(key){delete this.handlers[key];}
       load(){this.playbackRate=this.defaultPlaybackRate || 1;this.networkState=1;this.readyState=4;Promise.resolve().then(()=>{this.handlers.loadeddata?.();this.handlers.canplaythrough?.();});}
       pause(){this.paused=true;}play(){this.paused=false;return Promise.resolve();}
@@ -28,7 +29,7 @@ async function browserTests() {
     byId.get('speed').value='1';byId.get('loop').checked=true;
     const document={getElementById:id=>byId.get(id),createElement:tag=>new Element(tag),createTextNode:text=>{const n=new Element('text');n.textContent=text;return n;},querySelectorAll:selector=>roots.flatMap(root=>[root,...root.descendants()]).filter(node=>matches(node,selector))};
     const localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k),get length(){return storage.size;},key:i=>[...storage.keys()][i]};
-    const window={addEventListener(){}};let saved={revision:0,reviewer:'',states:{}};
+    const windowHandlers={};const window={addEventListener:(name,handler)=>windowHandlers[name]=handler};let saved={revision:0,reviewer:'',states:{}};
     async function fetch(path,options){let value;
       if(path==='/api/catalog')value=DEMO;
       else if(options?.method==='POST'){const request=JSON.parse(options.body);if(request.revision!==saved.revision)return {ok:false,status:409,json:async()=>({error:'stale revision'})};saved={...request,revision:saved.revision+1,saved_at:'test'};value=saved;}
@@ -62,6 +63,11 @@ async function browserTests() {
       await byId.get('retry').onclick();
       check(byId.get('status').textContent.includes('Download batch backup before refreshing'),'Conflict recovery instructions');
       check(byId.get('warning-overlay').classes.has('visible'),'Conflict overlay appears');
+      windowHandlers.pointerdown({clientX:200,clientY:200});
+      check(byId.get('warning-overlay').classes.has('visible'),'Clicking inside the warning preserves it');
+      const saveStatus=byId.get('status').textContent;windowHandlers.pointerdown({clientX:0,clientY:0});
+      check(!byId.get('warning-overlay').classes.has('visible'),'Clicking away immediately dismisses the overlay');
+      check(byId.get('status').textContent===saveStatus,'Dismissing the overlay does not clear unsaved status');
       byId.get('warning-close').onclick();
       document.querySelectorAll('[data-number]')[1].querySelector('[data-partial]').onclick();
       check(byId.get('status').textContent.startsWith('UNSAVED:'),'Further editing cannot hide a save conflict');
