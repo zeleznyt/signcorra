@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show total annotated, flagged and remaining source videos across all batches.
+
 - Show a prominent reference-version/video count and compact annotation guidance.
 
 - Give each project/service owner a stable SSH trust alias in Linux/WSL and

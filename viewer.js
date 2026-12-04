@@ -243,6 +243,23 @@ function updateBatchProgress(name,savedStates) {
   paintSearchResults();
   renderBatchProgress();
 }
+function renderOverallProgress() {
+  const names=Object.keys(catalog.batches);
+  const loaded=names.filter(name=>clipStatuses[name]!==undefined);
+  // Unknown batches must not be presented as unannotated while requests load.
+  if(loaded.length!==names.length){
+    $('overall-progress').textContent='Loading overall progress… '+loaded.length+' / '+names.length+' batches';
+    return;
+  }
+  let total=0,annotated=0,flagged=0;
+  names.forEach(name=>catalog.batches[name].forEach(clip=>{
+    total++;
+    const status=clipStatuses[name][clip.clip_id];
+    if(status!=='pending')annotated++;
+    if(status==='flagged')flagged++;
+  }));
+  $('overall-progress').textContent='Annotated: '+annotated+' / '+total+' · Flagged: '+flagged+' · Remaining: '+(total-annotated);
+}
 function renderBatchProgress() {
   $('batch-progress').replaceChildren();
   [...$('batch').options].forEach(option=>{
@@ -255,6 +272,7 @@ function renderBatchProgress() {
     $('batch-progress').append(button);
   });
   const done=batchProgress[batch];paintStatus($('batch'),done===undefined?'pending':batchStatus(done,catalog.batches[batch].length));
+  renderOverallProgress();
 }
 async function loadBatchProgress() {
   const names=Object.keys(catalog.batches);let index=0;
@@ -263,6 +281,8 @@ async function loadBatchProgress() {
       try{const result=await api('/api/state/'+name);updateBatchProgress(name,result.states);}catch(_){/* Leave unknown progress neutral. */}
     }
   }));
+  const loaded=Object.keys(catalog.batches).filter(name=>clipStatuses[name]!==undefined).length;
+  if(loaded!==Object.keys(catalog.batches).length)$('overall-progress').textContent='Overall progress unavailable · '+loaded+' / '+Object.keys(catalog.batches).length+' batches loaded. Refresh to retry.';
 }
 function navigation() {
   $('clips').replaceChildren();
