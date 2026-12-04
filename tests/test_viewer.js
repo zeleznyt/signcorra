@@ -49,3 +49,18 @@ check(badges.needsExpertReview(mixed),'Green mixed clip still counts toward expe
 check(badges.reviewMarker({reviewed:true,matches:{0:'1'},flags:[]})==='✓','Straightforward full match keeps check');
 check(badges.reviewMarker({reviewed:true,matches:{0:'1'},flags:['partial_group']})==='~','Confirmed subset is green with tilde');
 check(!badges.needsExpertReview({reviewed:true,matches:{0:'1'},flags:['partial_group']}),'Confirmed subset needs no expert');
+
+const autoFlags = new Function(core+';return synchronizeSelectionFlags;')();
+const autoRefs=[{number:1,label:'alpha'},{number:2,label:'alpha'},{number:3,label:'beta'}];
+const autoState={matches:{0:'1'},flags:['uncertain','unusable','other','no_match']};
+autoFlags(autoState,autoRefs,autoRefs);
+check(autoState.flags.includes('partial_group') && !autoState.flags.includes('no_match'),'Subset ticks existing outcome and positive clears conflicting no-match');
+check(['uncertain','unusable','other'].every(f=>autoState.flags.includes(f)),'Manual expert issues are preserved');
+autoState.matches={0:'1-2'};autoFlags(autoState,autoRefs,autoRefs);
+check(!autoState.flags.includes('partial_group'),'All signers selected clears subset outcome');
+autoState.matches={0:'1-3'};autoFlags(autoState,autoRefs,autoRefs);
+check(autoState.flags.includes('multiple_labels'),'Several full-match classes ticks existing issue');
+autoState.matches={0:'1'};autoState.partial_matches='2';autoFlags(autoState,autoRefs,autoRefs);
+check(!autoState.flags.includes('partial_group') && !autoState.flags.includes('multiple_labels'),'Partial-covered signer and one full class clear stale automatic boxes');
+autoState.matches={};autoState.partial_matches='';autoFlags(autoState,autoRefs,autoRefs);
+check(!autoState.flags.includes('no_match'),'Empty draft never becomes an automatic negative');

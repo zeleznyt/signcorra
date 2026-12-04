@@ -62,6 +62,18 @@ function completionProblem(item, state, refs, reviewer) {
 function needsExpertReview(state) {
   return !!state?.reviewed && (!!(state.partial_matches || '').trim() || (state.flags || []).some(flag=>!['no_match','partial_group'].includes(flag)));
 }
+function synchronizeSelectionFlags(decision,refs,displayed) {
+  // Only selection-derived existing categories are automatic. Never infer a
+  // negative review or clear a person's uncertainty/unusable/other issue.
+  const selected=new Set(selectionNumbers(decision,refs.length));
+  const partial=new Set(parseNumbers(decision.partial_matches || '',refs.length));
+  const labels=new Set(refs.filter(ref=>selected.has(ref.number)).map(ref=>ref.label));
+  const subset=[...labels].some(label=>displayed.some(ref=>ref.label===label && !selected.has(ref.number) && !partial.has(ref.number)));
+  const flags=(decision.flags || []).filter(flag=>!['partial_group','multiple_labels'].includes(flag));
+  if(labels.size>1)flags.push('multiple_labels');
+  if(subset)flags.push('partial_group');
+  decision.flags=selected.size || partial.size?flags.filter(flag=>flag!=='no_match'):flags;
+}
 function reviewStatus(state) {
   if(!state?.reviewed)return 'pending';
   // Source-clip color answers whether any exact recording is a full match.
@@ -337,13 +349,18 @@ function ensureWholeItemSelection() {
   }
   active=0;
 }
+function syncSelectionFlags() {
+  const refs=referenceChoices(catalog,item());
+  synchronizeSelectionFlags(state(),refs,sampledReferences(refs));
+  document.querySelectorAll('[data-item-flag]').forEach(input=>input.checked=state().flags.includes(input.dataset.itemFlag));
+}
 function setSelection(values) {
   const before=selectionNumbers(state(),referenceChoices(catalog,item()).length);ensureWholeItemSelection();
   const rejected=new Set(state().rejected_numbers || []);
   before.forEach(n=>{if(!values.has(n))rejected.add(n);});values.forEach(n=>rejected.delete(n));
   state().partial_matches=parseNumbers(state().partial_matches || '',referenceChoices(catalog,item()).length).filter(n=>!values.has(n)).join(', ');
   state().rejected_numbers=[...rejected];state().matches={'0':[...values].sort((a,b)=>a-b).join(', ')};
-  $('equivalent-0').value=state().matches['0'];changed();highlights();
+  $('equivalent-0').value=state().matches['0'];syncSelectionFlags();changed();highlights();
 }
 function togglePartial(number) {
   ensureWholeItemSelection();
@@ -354,7 +371,7 @@ function togglePartial(number) {
   else{partial.add(number);selected.delete(number);rejected.delete(number);}
   state().partial_matches=[...partial].sort((a,b)=>a-b).join(', ');
   state().matches={'0':[...selected].sort((a,b)=>a-b).join(', ')};state().rejected_numbers=[...rejected];
-  $('equivalent-0').value=state().matches['0'];changed();highlights();
+  $('equivalent-0').value=state().matches['0'];syncSelectionFlags();changed();highlights();
 }
 function groupTitle(key) {
   const group=catalog.reference_groups[key];
@@ -379,7 +396,7 @@ function render() {
   [['outcomes','Confirmed outcome',OUTCOME_LABELS],['flags','Expert review / issues',FLAG_LABELS]].forEach(([id,title,labels])=>{
     $(id).replaceChildren();const legend=document.createElement('legend');legend.textContent=title;$(id).append(legend);
     Object.entries(labels).forEach(([key,text])=>{const label=document.createElement('label'),input=document.createElement('input');
-      input.type='checkbox';input.checked=decision.flags.includes(key);input.onchange=()=>{decision.flags=input.checked?[...new Set([...decision.flags,key])]:decision.flags.filter(flag=>flag!==key);changed();};
+      input.type='checkbox';input.dataset.itemFlag=key;input.checked=decision.flags.includes(key);if(['partial_group','multiple_labels'].includes(key))input.title='Updated automatically from the selected videos';input.onchange=()=>{decision.flags=input.checked?[...new Set([...decision.flags,key])]:decision.flags.filter(flag=>flag!==key);changed();};
       label.append(input,document.createTextNode(' '+text));$(id).append(label);
     });
   });
@@ -464,7 +481,7 @@ $('search-sign').onkeydown=event=>{if(event.key==='Enter'){event.preventDefault(
 $('search-sign').oninput=()=>{if(!$('search-sign').value.trim())$('search-results').hidden=true;};
 $('reviewer').oninput=event=>{reviewer=event.target.value;persistReviewerPreference(reviewer);writeCheckpoint();};
 $('notes').oninput=event=>{state().notes=event.target.value;changed();};
-$('mark').onclick=()=>{try{ensureWholeItemSelection();state().reference_scope=catalog.sampling==='all'?'all_recordings':'one_per_signer_v1';const error=completionProblem(item(),state(),referenceChoices(catalog,item()),reviewer);if(error)throw Error(error);
+$('mark').onclick=()=>{try{ensureWholeItemSelection();syncSelectionFlags();state().reference_scope=catalog.sampling==='all'?'all_recordings':'one_per_signer_v1';const error=completionProblem(item(),state(),referenceChoices(catalog,item()),reviewer);if(error)throw Error(error);
   state().reviewed=true;state().reviewed_by=reviewer;state().reviewed_at=new Date().toISOString();changed(false);save().catch(()=>{});}catch(error){tell(error.message,true);}};
 $('retry').onclick=()=>save().then(()=>{if(blockedClips.size)showRecoverySources();}).catch(error=>tell(error.message,true));
 $('previous').onclick=()=>{current=Math.max(0,current-1);active=0;render();};$('next').onclick=()=>{current=Math.min(items.length-1,current+1);active=0;render();};
@@ -545,6 +562,7 @@ function manualControls(container,row,item,resolution) {
     selectionNumbers(state || {},refs.length).forEach(n=>relevant.add(n));
     parseNumbers(state?.partial_matches || '',refs.length).forEach(n=>relevant.add(n));
   });
+  const flagInputs=[];
   const table=document.createElement('table');
   refs.filter(ref=>relevant.has(ref.number)).forEach(ref=>{
     const tr=document.createElement('tr'),name=document.createElement('td'),field=document.createElement('td'),select=document.createElement('select');
@@ -556,7 +574,9 @@ function manualControls(container,row,item,resolution) {
       const full=new Set(selectionNumbers(value,refs.length)),possible=new Set(parseNumbers(value.partial_matches || '',refs.length)),rejected=new Set(value.rejected_numbers || []);
       full.delete(ref.number);possible.delete(ref.number);rejected.delete(ref.number);
       if(select.value==='match')full.add(ref.number);if(select.value==='partial')possible.add(ref.number);if(select.value==='reject')rejected.add(ref.number);
-      value.matches={'0':[...full].sort((a,b)=>a-b).join(', ')};value.partial_matches=[...possible].sort((a,b)=>a-b).join(', ');value.rejected_numbers=[...rejected];rememberResolution();
+      value.matches={'0':[...full].sort((a,b)=>a-b).join(', ')};value.partial_matches=[...possible].sort((a,b)=>a-b).join(', ');value.rejected_numbers=[...rejected];
+      synchronizeSelectionFlags(value,refs,sampledReferences(refs));
+      flagInputs.forEach(({input,key})=>input.checked=value.flags.includes(key));rememberResolution();
     };
     field.append(select);tr.append(name,field);table.append(tr);
   });
@@ -564,7 +584,7 @@ function manualControls(container,row,item,resolution) {
   notes.oninput=()=>{value.notes=notes.value;rememberResolution();};
   const flags=document.createElement('fieldset'),legend=document.createElement('legend');legend.textContent='Resolved outcomes and expert-review issues';flags.append(legend);
   Object.entries({...OUTCOME_LABELS,...FLAG_LABELS}).forEach(([key,text])=>{
-    const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.checked=(value.flags || []).includes(key);
+    const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.checked=(value.flags || []).includes(key);flagInputs.push({input,key});
     input.onchange=()=>{value.flags=input.checked?[...new Set([...(value.flags || []),key])]:(value.flags || []).filter(flag=>flag!==key);rememberResolution();};
     label.append(input,document.createTextNode(text));flags.append(label);
   });

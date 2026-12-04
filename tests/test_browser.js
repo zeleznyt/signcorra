@@ -43,7 +43,9 @@ async function browserTests() {
       check(document.querySelectorAll('video').every(node=>node.paused && node.readyState===4),'Videos preload paused');
       byId.get('reviewer').oninput({target:{value:'Reviewer'}});
       cards[0].querySelector('[data-match]').onclick();check(cards[0].classes.has('review-matched'),'Match highlights immediately');
+      check(document.querySelectorAll('[data-item-flag]').find(input=>input.dataset.itemFlag==='partial_group').checked,'Existing subset outcome ticks automatically without reloading videos');
       cards[0].querySelector('[data-partial]').onclick();check(cards[0].classes.has('review-flagged') && !cards[0].classes.has('review-matched'),'Partial overrides full');
+      check(!document.querySelectorAll('[data-item-flag]').find(input=>input.dataset.itemFlag==='partial_group').checked,'Automatic subset outcome clears when no full match remains');
       byId.get('mark').onclick();for(let i=0;i<30;i++)await Promise.resolve();
       check(saved.states['source01::x'].partial_matches==='1','Partial choice autosaves');
       byId.get('search-sign').value='alternative';byId.get('search-button').onclick();

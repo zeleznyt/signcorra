@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Automatically tick/clear existing selection-based outcome and issue checkboxes;
+  preserve manual expert issues and explicit no-match confirmation.
+
 - Present overall progress as color-underlined counts for annotated/total, matched,
   flagged, rejected and missing; green tilde clips count as matched.
 

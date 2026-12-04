@@ -16,7 +16,7 @@ async function reviewerIdentityTests() {
     async function api(path){return {states:{clip:{reviewed_by:'Original reviewer'}},revision:1,...records[path.split('/').pop()]};}
     function updateBatchProgress(){}function render(){}function tell(){}function changed(){}async function save(){}function saveIndicator(){}function localRecoveries(){return [];}function refreshRecoveryCount(){}function writeCheckpoint(){return true;}
     function state(){return states.clip;}function item(){return items[0];}function referenceChoices(){return [];}
-    function completionProblem(){return '';}function ensureWholeItemSelection(){}
+    function completionProblem(){return '';}function ensureWholeItemSelection(){}function syncSelectionFlags(){}
     function check(value,message){if(!value)throw Error(message);}
   `+input+marker+`
     return (async()=>{

@@ -97,3 +97,14 @@ Existing saved `partial_group` markers receive this interpretation automatically
 there is no need to reannotate them. Raw markers and revision history are retained.
 No rejected recording is promoted to a match, and class membership or benchmark
 scoring is not automatically changed by this outcome.
+
+
+Selection-based checkboxes update automatically when you choose videos:
+**Some signer videos match; others do not** and **Several reference labels match**.
+The categories are unchanged, and manual uncertainty, unusable and other issues
+are preserved. Selecting a positive full/partial match clears a conflicting
+no-match choice; an empty selection never creates a negative outcome automatically.
+**No matching videos** remains explicit. Mark reviewed confirms completion and
+also synchronizes the selection-based checkboxes. All unresolved issue flags and
+per-video partial matches require expert review, including those on green `~`
+items; the top color counts do not represent the complete expert queue.
