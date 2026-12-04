@@ -6,7 +6,7 @@ import tempfile
 import threading
 import unittest
 from client_state import ClientState
-from desktop import Workspace, create_service, reopen_running
+from desktop import Workspace, create_service, reopen_running, NativeDialogs
 from portable import build_review
 from test_portable import fixture
 
@@ -85,7 +85,7 @@ class DesktopTests(unittest.TestCase):
     def test_malformed_requests_do_not_modify_a_project(self):
         self.login()
         original=self.workspace.project.data()
-        for body in ({'revision':0,'preferences':[]},{'revision':0,'pair':[],'decision':'yes'}):
+        for body in ({'revision':0,'preferences':[]},{'revision':0,'pair':[],'decision':'yes'},{'revision':0,'project_id':'another-project','preferences':{'mode':'advanced'}}):
             self.assertEqual(self.request('/api/save',body)[0].status,400)
         self.assertEqual(self.workspace.project.data(),original)
         wrong=self.root/'wrong.json';wrong.write_text('[]')
@@ -102,6 +102,22 @@ class DesktopTests(unittest.TestCase):
         self.assertFalse(reopen_running(state,no_browser=True))
         self.assertFalse(reopen_running(self.root/'missing',no_browser=True))
 
+    def test_open_folder_requests_picker_and_accepts_inner_project_folder(self):
+        from types import SimpleNamespace
+        chosen=[]
+        self.workspace.dialogs=SimpleNamespace(choose=lambda kind:(chosen.append(kind) or str(self.path.parent.parent)))
+        self.login()
+        response,raw=self.request('/api/open',{})
+        self.assertEqual(response.status,200)
+        self.assertEqual(chosen,['directory'])
+        self.assertEqual(json.loads(raw)['manifest']['project_id'],self.manifest['project_id'])
+        self.assertEqual(self.request('/api/open',{'path':str(self.path.parent)})[0].status,200)
+        self.workspace.dialogs=SimpleNamespace(choose=lambda kind:'')
+        response,raw=self.request('/api/open',{})
+        self.assertEqual(response.status,200)
+        self.assertTrue(json.loads(raw)['cancelled'])
+        self.assertEqual(self.workspace.project.path,self.path.resolve())
+
     def test_connection_username_saved_without_secrets(self):
         state=ClientState(self.root/'profile.json')
         profile={'id':'one','host':'frontend.invalid','username':'reviewer01','endpoint':'/shared/project/connection.json','transport':'native','key_path':''}
@@ -110,3 +126,35 @@ class DesktopTests(unittest.TestCase):
         for field in ('password','passphrase','token','private_key'):
             with self.assertRaises(ValueError):state.connection(dict(profile,**{field:'secret'}))
         self.assertNotIn('secret',state.path.read_text())
+
+
+class DialogTests(unittest.TestCase):
+    def test_picker_has_visible_foreground_owner_and_hides_it_afterwards(self):
+        import queue
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        class Owner:
+            def __init__(self):self.visible=False;self.topmost=False
+            def after(self,*args):pass
+            def title(self,*args):pass
+            def geometry(self,*args):pass
+            def deiconify(self):self.visible=True
+            def withdraw(self):self.visible=False
+            def attributes(self,key,value):self.topmost=value
+            def lift(self):pass
+            def focus_force(self):pass
+            def update_idletasks(self):pass
+        for fails in (False,True):
+            with self.subTest(picker_failure=fails):
+                owner=Owner();dialogs=NativeDialogs(owner);result=queue.Queue()
+                dialogs.requests.put(('directory',result))
+                def choose(**kwargs):
+                    self.assertTrue(owner.visible and owner.topmost)
+                    self.assertIs(kwargs['parent'],owner)
+                    if fails:raise OSError('Synthetic dialog error')
+                    return 'selected folder'
+                fake=SimpleNamespace(filedialog=SimpleNamespace(askdirectory=choose))
+                with patch.dict('sys.modules',{'tkinter':fake}):dialogs.poll()
+                response=result.get_nowait()
+                self.assertIsInstance(response,OSError) if fails else self.assertEqual(response,'selected folder')
+                self.assertFalse(owner.visible or owner.topmost)

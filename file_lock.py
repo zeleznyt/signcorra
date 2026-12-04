@@ -27,10 +27,11 @@ class FileLock:
             else:
                 import fcntl
                 fcntl.flock(self.stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
+        except OSError as error:
             self.stream.close()
             self.stream = None
-            raise RuntimeError('This project is already open in another SignCorra process') from None
+            code=getattr(error, 'winerror', None) or error.errno
+            raise RuntimeError('Could not lock this project (OS error '+str(code)+'). It may already be open in another SignCorra process, or this filesystem may not support locking. Use a writable local folder; on Windows, extract the package onto a Windows drive rather than inside WSL.') from None
         return self
 
     def __exit__(self, *_):

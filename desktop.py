@@ -61,7 +61,7 @@ class Workspace:
                 raise ValueError('Choose a project folder or project.json')
             path = Path(path).resolve()
             if path.is_dir():
-                path = path/'project/project.json'
+                path = path/'project.json' if (path/'project.json').is_file() else path/'project/project.json'
             if self.project and path == self.project.path:
                 return self.project.data()
             if not path.is_file():
@@ -98,18 +98,24 @@ class NativeDialogs:
     def __init__(self, root):
         self.root = root
         self.requests = queue.Queue()
+        self.active = threading.Lock()
         root.after(100, self.poll)
 
     def choose(self, kind):
-        result = queue.Queue()
-        self.requests.put((kind, result))
+        if not self.active.acquire(blocking=False):
+            raise ValueError('The project picker is already open. Check the Windows taskbar.')
         try:
-            value = result.get(timeout=600)
-        except queue.Empty:
-            raise ValueError('Folder selection timed out') from None
-        if isinstance(value, Exception):
-            raise ValueError(str(value))
-        return value
+            result = queue.Queue()
+            self.requests.put((kind, result))
+            try:
+                value = result.get(timeout=600)
+            except queue.Empty:
+                raise ValueError('Folder selection timed out') from None
+            if isinstance(value, Exception):
+                raise ValueError(str(value))
+            return value
+        finally:
+            self.active.release()
 
     def poll(self):
         from tkinter import filedialog
@@ -119,13 +125,25 @@ class NativeDialogs:
             pass
         else:
             try:
+                # A withdrawn owner can leave the Windows dialog behind the
+                # browser. Present a small, foreground owner for the duration.
+                self.root.title('SignCorra — choose project')
+                self.root.geometry('440x100')
+                self.root.deiconify()
+                self.root.attributes('-topmost', True)
+                self.root.lift()
+                self.root.focus_force()
+                self.root.update_idletasks()
                 if kind == 'directory':
-                    value = filedialog.askdirectory(parent=self.root, title='Choose project folder')
+                    value = filedialog.askdirectory(parent=self.root, title='Choose the SignCorra project folder', mustexist=True)
                 else:
                     value = filedialog.askopenfilename(parent=self.root, title='Open SignCorra project', filetypes=[('SignCorra project', '*.json')])
                 result.put(value)
             except Exception as error:
                 result.put(error)
+            finally:
+                self.root.attributes('-topmost', False)
+                self.root.withdraw()
         self.root.after(100, self.poll)
 
 
@@ -245,12 +263,16 @@ class Handler(BaseHTTPRequestHandler):
             if path=='/api/open':
                 location=value.get('path')
                 if not location and w.dialogs:
-                    location=w.dialogs.choose('project')
+                    location=w.dialogs.choose('directory')
+                    if not location:
+                        return self.json({'cancelled':True})
                 if not location:
                     raise ValueError('Choose a project folder or project.json')
                 return self.json(w.open(location))
             if path=='/api/save':
                 project=w.require_project()
+                if 'project_id' in value and value['project_id']!=project.manifest['project_id']:
+                    raise ValueError('The active project changed. Preserve unsent work and reopen the correct project.')
                 result=project.save(value)
                 w.client.reviewer(result['preferences']['reviewer'])
                 return self.json(result)

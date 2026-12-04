@@ -122,3 +122,19 @@ cannot silently overwrite it. CSV export includes per-reference expert evidence.
 The Windows packaged runtime contains only prepared-project playback, not dataset
 conversion dependencies. Native builds are made on their target OS in clean CI;
 never publish binaries compiled with private workspace paths embedded in them.
+
+
+The prepared-review browser has two presentations of the same pair records:
+Simple displays a pair; Advanced groups assigned references for a source. Comment
+debounces are keyed by pair, and navigation/mode change/exit flush every pending
+comment before replacing video elements. Save & exit removes media and disables
+the old page after the server acknowledges shutdown. Native pickers run on Tk's
+main thread with a visible foreground owner; cancellation does not close or replace
+the active project. Native focus still needs a real Windows check.
+
+Optional isolated browser verification uses requirements-browser.txt and
+scripts/smoke_browser.py. CI installs Chromium in its disposable runner and uses
+only the synthetic playback fixture. It checks actual H264 playback, layouts,
+per-reference edits, mode/project switching, export and shutdown, and retains
+synthetic screenshots. Playwright is not needed to run SignCorra. Native binary
+startup and Win32 folder-dialog interaction remain distinct checks.

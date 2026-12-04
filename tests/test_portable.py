@@ -110,6 +110,6 @@ class PortableTests(unittest.TestCase):
             self.build()
         path = self.output/'project/runtime.lock'
         with FileLock(path):
-            with self.assertRaisesRegex(RuntimeError, 'already open'):
+            with self.assertRaisesRegex(RuntimeError, 'already.*open'):
                 with FileLock(path):
                     pass

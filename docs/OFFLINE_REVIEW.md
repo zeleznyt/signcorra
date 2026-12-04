@@ -12,18 +12,22 @@
    Work saves on this computer. The next launch resumes the same project.
 5. **Finish & export results** downloads one JSON when every comparison has a
    YES/NO decision. Save it outside the review folder and send it to the coordinator.
-6. Use **Close app**. Keep the folder until the coordinator confirms import; then
+6. Use **Save & exit**. The app stops playback and shows a closed screen. Keep the folder until the coordinator confirms import; then
    it can be deleted. Deleting the project also deletes its local progress/history.
 
-Simple and Advanced modes use the same decisions. Advanced adds the assignment
-list and exact identifiers; it never broadens the assignment. Changing mode or
+Simple and Advanced modes use the same decisions. Simple shows one pair at a
+time. Advanced shows the source once beside all its assigned references, grouped
+by resource and label, with YES/NO and a comment for each reference. It never
+broadens the assignment. Changing mode or
 annotator preference does not reattribute earlier decisions. If another expert
 edits a decision/comment, its latest attribution changes and prior versions remain
 in local history. A comment without YES/NO does not complete the comparison.
 
 Recent projects let you switch between supplied projects. Each remembers its own
 annotator, mode, last comparison, speed and loop settings. **Open project** uses a
-native file dialog in desktop builds; choose the project's `project/project.json`.
+native folder dialog in desktop builds. Choose the supplied package folder or
+its inner `project` folder. While the picker is open, check the Windows taskbar
+if you cannot see it. The path field also accepts `project/project.json`.
 The path field is also available for command-line/headless use. A missing/moved
 folder needs locating, not recreating: never discard existing progress to reopen it.
 
@@ -118,8 +122,8 @@ expert. Other OS versions/architectures need separate validation.
 
 ## Preview scope and next stages
 
-The desktop beta opens **prepared review projects**. Its Advanced view adds the
-assignment overview and identifiers; the full resource-matching editor remains
+The desktop beta opens **prepared review projects**. Its Advanced view groups
+the assigned reference videos beside their source; the full resource-matching editor remains
 the shared/server interface. New resource setup and remote connection dialogs
 are separate planned stages. Saved connection metadata support does not yet
 establish a remote connection. Existing shell/PowerShell connectors remain valid.
@@ -129,3 +133,12 @@ computers may require their normal administrator approval. Test distribution on
 the intended computer before scheduling expert review. No installer or administrator
 rights are required by the app itself. Extract into a writable local folder,
 keep its files together, and avoid using simultaneous copies of the same assignment.
+
+On Windows, extract the Windows package onto a writable Windows drive and open
+SignCorra.exe from File Explorer. Running it against files inside WSL is not
+the tested Windows workflow; a filesystem locking failure need not mean another
+instance is actually running. Closing only the browser tab leaves the local app
+running. Use Save & exit to stop it, or double-click the launcher to reopen it.
+
+Synthetic pilot clips test the software, not linguistic decisions. A static colour
+clip in an older pilot is intentional test media, not a missing research video.

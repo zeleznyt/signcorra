@@ -1,6 +1,6 @@
 """Create synthetic test-pattern clips and a local three-resource project.
 
-These are generated color clips, not signs and not linguistic match examples.
+These are animated generated test patterns, not signs and not linguistic match examples.
 The demo exercises alternative labels, multiple reference resources, signer
 sampling and a source item without candidates. Never use its choices as data.
 Refuses an existing directory; writes only below --output, outside app source.
@@ -25,13 +25,13 @@ def main():
     rows = {'source01': [{'id': 'clip01', 'file': 'clip01.mp4', 'labels': ['alpha', 'beta']}, {'id': 'clip02', 'file': 'clip02.mp4', 'labels': ['gamma']}],
             'source02': [{'id': label+'-'+speaker, 'file': label+'-'+speaker+'.mp4', 'labels': [label], 'speaker': speaker} for label in ('alpha', 'beta') for speaker in ('A', 'B')],
             'source03': [{'id': 'alpha-X', 'file': 'alpha-X.mp4', 'labels': ['alpha'], 'speaker': 'X'}]}
-    colors = iter(['blue', 'purple', 'green', 'lime', 'orange', 'yellow', 'teal'])
+    hues = iter([0, 40, 80, 120, 160, 200, 240])
     resources = []
     for rid, records in rows.items():
         folder = root / 'media' / rid
         folder.mkdir(parents=True)
         for record in records:
-            subprocess.run([args.ffmpeg, '-nostdin', '-v', 'error', '-f', 'lavfi', '-i', 'color=c='+next(colors)+':s=320x240:r=25:d=2',
+            subprocess.run([args.ffmpeg, '-nostdin', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x240:r=25:d=4', '-vf', 'hue=h='+str(next(hues)),
                             '-c:v', 'libx264', '-pix_fmt', 'yuv420p', str(folder / record['file'])], check=True)
         (root / (rid+'.json')).write_text(json.dumps(records, indent=2)+'\n')
         resources.append({'id': rid, 'name': rid.replace('source', 'Source '), 'manifest': rid+'.json', 'videos': 'media/'+rid})

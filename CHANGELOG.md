@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0-beta.2 — desktop pilot fixes
+
+- Advanced review displays the source once and assigned reference cards grouped
+  by label, with individual answers/comments shared with Simple mode.
+- Save & exit flushes pending comments, stops media and replaces the interactive
+  workspace with a closed screen.
+- Open project folder presents a foreground native picker with visible status;
+  both outer package and inner project folders are accepted.
+- Lock failures explain filesystem limitations as well as an existing writer.
+
+
 ## 0.3.0 — portable review development
 
 - Add an offline YES/NO/comment workspace with Simple/Advanced views, independent
