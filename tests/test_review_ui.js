@@ -51,6 +51,7 @@ async function reviewWorkspaceTests(testExit=false){
  check(elements.get('progress').textContent==='Reviewed 2 / 2 · Remaining 0','Progress counts assigned decisions');
  elements.get('mode').value='advanced';elements.get('mode').onchange();await tick();
  check(!elements.get('advanced').hidden && elements.get('simple-comparison').hidden && !elements.get('advanced-comparison').hidden,'Mode switch visibly changes the review layout');
+ check(elements.get('next').disabled && elements.get('position').textContent==='Source 1 / 1','Advanced navigation counts sources instead of repeating the same reference group');
  const descendants=elements.get('reference-groups').descendants();
  const advancedComments=descendants.filter(e=>e.tag==='textarea');
  check(advancedComments.length===2 && document.querySelectorAll('video').length===3,'Advanced shows source once and both assigned reference videos');
