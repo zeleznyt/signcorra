@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show the approved logo beside the app name and version in the header.
+
 - Display the approved logo in the README and serve the same PNG as a tab icon.
 
 - Dismiss warning overlays immediately on an outside click without blocking the
