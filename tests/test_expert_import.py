@@ -85,6 +85,18 @@ class ExpertImportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             expert_import.preview(self.app,{'results_text':json.dumps(self.results),'reviewer':'Coordinator'})
 
+    def test_legacy_batch_reviewer_is_not_replaced_by_import_coordinator(self):
+        payload=self.app.payload('0001')
+        legacy=copy.deepcopy(payload['states'])
+        legacy['example'].pop('reviewed_by',None)
+        self.app.save('0001',{'revision':payload['revision'],'catalog_sha256':self.app.catalog_hash,
+                            'states':legacy,'reviewer':'Legacy initial reviewer'})
+        plan=self.preview()
+        expert_import.commit(self.app,{'token':plan['token'],'reviewer':'Coordinator'})
+        payload=self.app.payload('0001')
+        self.assertEqual(payload['states']['example']['reviewed_by'],'Legacy initial reviewer')
+        self.assertEqual(payload['decisions'][0]['reviewer'],'Legacy initial reviewer')
+
     def test_expert_no_leaves_original_green_match_and_records_red(self):
         self.results['reviews'][self.pair]['decision']='no'
         self.text=json.dumps(self.results)

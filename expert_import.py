@@ -197,6 +197,16 @@ def commit(app, request):
             state = proposed[row['batch']].get(row['source'], {})
             proposed[row['batch']][row['source']] = _apply(state, row, row['incoming'], references(app.catalog, item), receipt)
             applied.append(row['pair_id'])
+        # Legacy snapshots may inherit reviewer identity from the batch-level
+        # resolved records. Freeze that existing attribution before changing the
+        # batch editor to the coordinator; never credit import as initial review.
+        for batch, states in proposed.items():
+            if states == current[batch]['states']:
+                continue
+            authors={d['clip_id']:d.get('reviewer','') for d in current[batch].get('decisions',[])}
+            for source, state in states.items():
+                if state.get('reviewed') and not state.get('reviewed_by'):
+                    state['reviewed_by']=authors.get(source) or current[batch].get('reviewer','')
         # Validate all proposed batches before the first durable write.
         from server import decisions
         for batch, states in proposed.items():

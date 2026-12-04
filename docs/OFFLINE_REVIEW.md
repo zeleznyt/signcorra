@@ -97,6 +97,8 @@ require **Keep current**, **Use expert** or **Defer**. Refresh stale previews.
 Only assigned pairs change. Existing green/red reference choices, unrelated notes
 and original reviewer attribution remain. Expert names, dates, comments, result
 hash and import attribution are recorded separately under `expert_reviews`.
+For legacy snapshots that inherited a batch-level reviewer, import records that
+existing reviewer explicitly on the raw item before changing the batch editor.
 Manual source-level issues remain unresolved until explicitly handled. Returning
 YES/NO for a reference is not an implicit class-level benchmark scoring policy.
 
