@@ -276,6 +276,40 @@ def create_service(workspace, port=0):
     return service
 
 
+def reopen_running(state, project=None, no_browser=False):
+    """A repeated double-click reopens this user's authenticated local workspace.
+
+    Never trust a stale PID/port alone. Verify the random capability against the
+    existing service first; another process on a recycled port cannot impersonate
+    it. No SSH or password participates in this local handshake.
+    """
+    import urllib.request
+    import urllib.error
+    try:
+        info=json.loads((Path(state)/'runtime.json').read_text(encoding='utf-8'))
+        port=info['port'];token=info['token']
+        if type(port) is not int or not 1<=port<=65535 or not isinstance(token,str):
+            return False
+        base='http://127.0.0.1:'+str(port)
+        headers={'X-SignCorra-Token':token}
+        request=urllib.request.Request(base+'/api/home',headers=headers)
+        with urllib.request.urlopen(request,timeout=2) as response:
+            if not isinstance(json.load(response).get('recent'),list):
+                return False
+    except (OSError,ValueError,KeyError,TypeError):
+        return False
+    if project:
+        headers.update({'Content-Type':'application/json','Origin':base})
+        request=urllib.request.Request(base+'/api/open',json.dumps({'path':str(project)}).encode('utf-8'),headers)
+        with urllib.request.urlopen(request,timeout=10) as response:
+            response.read()
+    if not no_browser:
+        webbrowser.open(base+'/#'+token)
+    if sys.stdout:
+        print('SignCorra is already running; reopening its workspace.',flush=True)
+    return True
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--project',type=Path)
@@ -288,6 +322,8 @@ def main():
     if not project and (executable/'project/project.json').is_file():
         project=executable/'project/project.json'
     state=args.state_dir or (project.resolve().parent if project else default_state_dir())
+    if reopen_running(state,project,args.no_browser):
+        return
     root=None
     dialogs=None
     if not args.headless:

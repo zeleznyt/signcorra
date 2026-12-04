@@ -39,6 +39,10 @@ def main():
                 if body is not None:headers.update({'Content-Type':'application/json','Origin':base})
                 with urllib.request.urlopen(urllib.request.Request(base+path,data,headers),timeout=10) as r:return r.read()
             data=json.loads(call('/api/project'));assert data['manifest']['project_id']==manifest['project_id']
+            # Repeated double-click must reuse the service, not fail a project lock.
+            second=subprocess.run(command,stdout=log,stderr=log,timeout=15)
+            assert second.returncode==0 and process.poll() is None
+            assert json.loads(runtime.read_text())['port']==info['port']
             pair=manifest['pairs'][0]['id']
             call('/api/save',{'revision':0,'preferences':{'reviewer':'Synthetic expert','mode':'advanced','speed':.5},'pair':pair,'decision':'yes','comment':'Synthetic only'})
             results=json.loads(call('/api/results'));assert results['final'] and results['reviews'][pair]['decision']=='yes'

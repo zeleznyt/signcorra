@@ -6,7 +6,7 @@ import tempfile
 import threading
 import unittest
 from client_state import ClientState
-from desktop import Workspace, create_service
+from desktop import Workspace, create_service, reopen_running
 from portable import build_review
 from test_portable import fixture
 
@@ -91,6 +91,16 @@ class DesktopTests(unittest.TestCase):
         wrong=self.root/'wrong.json';wrong.write_text('[]')
         self.assertEqual(self.request('/api/open',{'path':str(wrong)})[0].status,400)
         self.assertFalse((wrong.parent/'runtime.lock').exists())
+
+    def test_repeated_launch_authenticates_the_existing_workspace(self):
+        state=self.root/'client'
+        runtime=state/'runtime.json'
+        info={'port':self.server.server_port,'token':self.server.token}
+        runtime.write_text(json.dumps(info))
+        self.assertTrue(reopen_running(state,self.path,no_browser=True))
+        runtime.write_text(json.dumps(dict(info,token='incorrect')))
+        self.assertFalse(reopen_running(state,no_browser=True))
+        self.assertFalse(reopen_running(self.root/'missing',no_browser=True))
 
     def test_connection_username_saved_without_secrets(self):
         state=ClientState(self.root/'profile.json')
