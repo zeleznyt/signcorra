@@ -5,6 +5,14 @@
 Compare dictionary-like video resources and record exact video correspondences.
 Built for reviewing lexical overlap in sign-language resources, including low-resource settings.
 
+| Perspective | What SignCorra represents |
+|---|---|
+| Practical | A visual workbench for comparing exact video recordings and annotating their correspondence. |
+| Linguistic | A way to examine shared signed forms and meaningful variation beyond written labels. |
+| Research | Traceable human judgements, including full matches, partial matches and unresolved cases. |
+| Collaborative | Reviewers building a shared map of relationships across independently collected resources. |
+| Abstract | Connection without erasing difference: separate collections brought into dialogue. |
+
 | Review | Reproduce | Collaborate |
 |---|---|---|
 | Multiple resources and alternative labels | Exact matching by default; optional normalization | Shared progress and reviewer attribution |
@@ -52,5 +60,21 @@ flowchart LR
 
 **Partial match is evidence for discussion, not automatic label acceptance.**
 Reviewing a supplied candidate set does not establish complete dictionary overlap.
+
+## Proposed logo
+
+**Two simple rounded video frames connected by a short shared stroke:** a compact
+symbol for correspondence between resources. Use the same symbol alone in the
+browser tab and beside **SignCorra** in the README. Deep teal with a lighter teal
+accent; bold geometry, generous spacing and a transparent background.
+
+| Asset | Generation / export size | Intended display |
+|---|---|---|
+| Standalone symbol | **1024 × 1024 px** PNG; SVG master if available | App icon and source for small exports |
+| Browser-tab icon | **16 × 16, 32 × 32, 48 × 48 px** PNG; optional multi-size ICO | Symbol only, optically simplified at small sizes |
+| README logo with name | **2048 × 512 px** PNG; SVG preferred | About **512 × 128 px** |
+
+The symbol must remain recognizable at **16 px**, including in one color. Keep
+text out of the favicon. [Full app description and copyable generation prompt](docs/BRANDING.md).
 
 MIT licensed. Please cite the software and accompanying paper when available; see [CITATION.cff](CITATION.cff).
