@@ -136,6 +136,14 @@ def main():
                 page.locator('#comment').fill('First synthetic comment')
                 page.locator('#next').click()
                 expect(page.locator('#position')).to_contain_text('Comparison 2 / 2')
+                with page.expect_download() as downloaded:
+                    page.locator('#export').click()
+                partial_path=args.output/'synthetic-progress.json'
+                downloaded.value.save_as(str(partial_path))
+                incomplete=json.loads(partial_path.read_text())
+                assert not incomplete['final'] and incomplete['schema']=='signcorra-progress-export-v1'
+                assert len(incomplete['remaining'])==1
+                assert any(r['comment']=='First synthetic comment' for r in incomplete['reviews'].values())
                 page.locator('#no').click()
                 page.locator('#speed').select_option('0.5')
                 page.locator('#play').click()
@@ -149,6 +157,14 @@ def main():
                 frame=page.frame_locator('#matching-frame')
                 expect(frame.locator('#main')).to_be_visible()
                 expect(frame.locator('#source video')).to_have_count(1)
+                frame.locator('#desktop-tools summary').first.click()
+                page.locator('#mode').select_option('simple')
+                page.locator('#mode').select_option('advanced')
+                expect(frame.locator('#desktop-tools')).to_have_attribute('open','')
+                frame.locator('#desktop-tools summary').first.click()
+                page.locator('#mode').select_option('simple')
+                page.locator('#mode').select_option('advanced')
+                expect(frame.locator('#desktop-tools')).not_to_have_attribute('open','')
                 expect(frame.locator('[data-number]')).to_have_count(2)
                 expect(frame.locator('#speed')).to_have_value('0.5')
                 # These are controls in the original viewer.js, not a second grid.
@@ -187,7 +203,7 @@ def main():
                 expect(page.locator('#home')).to_be_visible()
                 page.locator('#start').click()
                 expect(frame.locator('#main')).to_be_visible()
-                frame.locator('#desktop-tools summary').first.click()
+                if not frame.locator('#desktop-tools').evaluate('(e)=>e.open'):frame.locator('#desktop-tools summary').first.click()
                 frame.locator('#recover-drafts').click()
                 frame.get_by_role('button',name=re.compile('Restore browser draft')).click()
                 expect(frame.locator('#recovery-title')).to_contain_text('Preview backup')
@@ -224,6 +240,9 @@ def main():
                 page.locator('#start').click()
                 expect(frame.locator('#main')).to_be_visible()
                 expect(frame.locator('.alternative-row')).to_have_count(2)
+                expect(frame.locator('#source-review')).to_be_visible()
+                expect(frame.locator('#source-review')).to_have_js_property('tagName','SECTION')
+                expect(frame.locator('[data-item-flag="uncertain"]')).to_be_visible()
                 expect(frame.locator('[data-number]')).to_have_count(3)
                 expect(frame.locator('[data-number="1"] [data-match]')).to_have_text('Match')
                 expect(frame.locator('[data-number="1"] [data-partial]')).to_contain_text('Partial match')
@@ -235,7 +254,9 @@ def main():
                 expect(frame.locator('[data-item-flag="multiple_labels"]')).to_be_checked()
                 for number in (1,2,3):frame.locator(f'[data-number="{number}"] [data-no]').click()
                 expect(frame.locator('[data-item-flag="no_match"]')).to_be_checked()
+                partial_height=frame.locator('[data-number="1"] [data-partial]').bounding_box()['height']
                 frame.locator('[data-number="1"] [data-partial]').click()
+                assert abs(frame.locator('[data-number="1"] [data-partial]').bounding_box()['height']-partial_height)<1
                 expect(frame.locator('[data-item-flag="no_match"]')).not_to_be_checked()
                 frame.locator('[data-number="2"] [data-no]').click()
                 frame.locator('[data-number="3"] [data-match]').click()

@@ -4,7 +4,7 @@
 
 # SignCorra
 
-**Sign Correspondence Annotation Tool** · v0.3.0-beta.5
+**Sign Correspondence Annotation Tool** · v0.3.0-beta.6
 
 Compare dictionary-like video resources and record exact video correspondences.
 Built for reviewing lexical overlap in sign-language resources, including low-resource settings.
@@ -41,6 +41,7 @@ and Linux. Test a synthetic assignment before using a research review package.
 Prepared desktop assignments need no Python, FFmpeg or SSH setup on the reviewer's
 computer. Closing the last desktop tab stops its local service after a short
 grace; reopening preserves saved work and offers recovery for unsent drafts.
+Export results also supports clearly marked unfinished progress snapshots.
 Source launchers and the full shared annotation interface remain available.
 
 ## Try locally

@@ -48,7 +48,7 @@ async function reviewWorkspaceTests(testExit=false){
    if(conflict || body.revision!==p.revision){status=409;result={error:'Another tab saved this project'};}
    else{Object.assign(p.preferences,body.preferences || {});if(body.pair)p.reviews[body.pair]={decision:body.decision,comment:body.comment,reviewer:body.pair_reviewer || p.preferences.reviewer};p.revision++;result=clone(p)}
   }else if(path==='/api/close-tab'){shutdowns++;result={stopping:true};}
-  else if(path==='/api/results')result={final:true,reviews:clone(projects[selected].progress.reviews)};
+  else if(path.startsWith('/api/results'))result={final:true,reviews:clone(projects[selected].progress.reviews)};
   else result={};
   return {ok:status===200,status,json:async()=>result};
  }

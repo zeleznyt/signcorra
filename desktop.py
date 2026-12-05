@@ -288,7 +288,7 @@ class Handler(BaseHTTPRequestHandler):
                 project=w.require_project()
                 if identity!=project.manifest['project_id']:raise ValueError('The active project changed')
                 adapter=PreparedMatching(project);route='/'+ '/'.join(parts)
-                if route=='/api/catalog':return self.json(adapter.catalog((HERE/'VERSION').read_text().strip()))
+                if route=='/api/catalog':return self.json(dict(adapter.catalog((HERE/'VERSION').read_text().strip()),view_preferences=project.view_settings()))
                 if route=='/api/settings':return self.json(project.data())
                 if route=='/api/recovery/pending':return self.json(adapter.pending())
                 if route.startswith('/api/state/'):return self.json(adapter.payload(route[len('/api/state/'):]))
@@ -306,10 +306,10 @@ class Handler(BaseHTTPRequestHandler):
                 project=w.require_project()
                 return self.json(dict(project.data(),drafts=BrowserDrafts(project).pending()))
             if path=='/api/results':
-                value=w.require_project().results()
+                value=w.require_project().results(allow_incomplete=parse_qs(urlsplit(self.path).query).get('allow_incomplete')==['1'])
                 raw=json.dumps(value,ensure_ascii=False,indent=2).encode('utf-8')
                 self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8')
-                self.send_header('Content-Disposition','attachment; filename="SignCorra-results.json"')
+                self.send_header('Content-Disposition','attachment; filename="'+('SignCorra-results.json' if value['final'] else 'SignCorra-progress.json')+'"')
                 self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(raw)));self.end_headers();self.wfile.write(raw);return
             if path=='/media':
                 identity=parse_qs(urlsplit(self.path).query).get('id',[''])[0]
@@ -381,6 +381,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.json(result,409 if result.get('stale_preview') else 200)
                     if route.startswith('/api/state/'):return self.json(adapter.save(route[len('/api/state/'):],value))
                     if route=='/api/settings':return self.json(adapter.settings(value))
+                    if route=='/api/view-settings':return self.json(project.view_settings(value))
                     raise ValueError('Unsupported action for a prepared expert assignment')
             if path=='/api/open':
                 location=value.get('path')

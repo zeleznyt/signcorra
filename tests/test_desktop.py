@@ -65,6 +65,20 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(self.request('/api/connection',{'id':'profile','host':'example.invalid','username':'reviewer','password':'must-not-persist'})[0].status,400)
         self.assertNotIn('must-not-persist',(self.root/'client/client.json').read_text())
 
+    def test_incomplete_export_and_presentation_settings_over_http(self):
+        self.login()
+        response,raw=self.request('/api/results?allow_incomplete=1')
+        self.assertEqual(response.status,200)
+        value=json.loads(raw);self.assertFalse(value['final'])
+        self.assertEqual(len(value['remaining']),len(self.manifest['pairs']))
+        route='/matching-api/'+self.manifest['project_id']
+        self.assertEqual(self.request(route+'/api/view-settings',{'tools_open':True})[0].status,200)
+        _,raw=self.request(route+'/api/catalog')
+        self.assertTrue(json.loads(raw)['view_preferences']['tools_open'])
+        self.assertEqual(self.workspace.project.progress['revision'],0)
+        self.assertEqual(self.request('/matching-api/other/api/view-settings',{'tools_open':False})[0].status,400)
+        self.assertTrue(self.workspace.project.view_settings()['tools_open'])
+
     def test_recent_projects_and_independent_preferences(self):
         self.login()
         self.request('/api/save',{'revision':0,'preferences':{'reviewer':'Expert A','mode':'advanced','position':1,'speed':.5}})

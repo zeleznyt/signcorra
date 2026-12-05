@@ -365,7 +365,7 @@ function highlights() {
     card.classList.toggle('chosen',chosen);paintStatus(card,status);
     const button=card.querySelector('[data-match]');if(button){button.setAttribute('aria-pressed',String(chosen));button.textContent=chosen?'Match ✓':'Match';}
     const noButton=card.querySelector('[data-no]');if(noButton){noButton.setAttribute('aria-pressed',String(rejected.has(number)));noButton.textContent=rejected.has(number)?'No ×':'No';}
-    const partialButton=card.querySelector('[data-partial]');if(partialButton){partialButton.setAttribute('aria-pressed',String(isPartial));partialButton.textContent=isPartial?'Partial match ⚑':'Partial match';}
+    const partialButton=card.querySelector('[data-partial]');if(partialButton){partialButton.setAttribute('aria-pressed',String(isPartial));partialButton.textContent=isPartial?'Partial match\u00a0⚑':'Partial match';}
     card.title=chosen?'Matched to this Source clip':isPartial?'Partial match — for expert discussion':status==='rejected'?'Not matched':'Not decided';
   });
 }

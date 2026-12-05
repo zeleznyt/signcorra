@@ -117,6 +117,41 @@ class PortableTests(unittest.TestCase):
         self.assertEqual(p.progress['revision'],1)
         self.assertEqual(len(list((p.path.parent/'history').glob('*.json'))),1)
 
+    def test_incomplete_export_keeps_unanswered_comments_and_refuses_final_import(self):
+        manifest=self.build();project=ReviewProject(self.output/'project/project.json')
+        ids=list(project.pairs)
+        project.save({'revision':0,'pair':ids[0],'decision':None,'comment':'Observation before decision','pair_reviewer':'Expert'})
+        revision=project.progress['revision']
+        draft=project.results(allow_incomplete=True)
+        self.assertFalse(draft['final'])
+        self.assertEqual(draft['schema'],'signcorra-progress-export-v1')
+        self.assertEqual(set(draft['reviews']),set(ids))
+        self.assertEqual(set(draft['remaining']),set(ids))
+        self.assertEqual(draft['reviews'][ids[0]]['comment'],'Observation before decision')
+        self.assertEqual(draft['reviews'][ids[0]]['reviewer'],'Expert')
+        self.assertIsNone(draft['reviews'][ids[1]]['decision'])
+        self.assertEqual(project.progress['revision'],revision)
+        self.assertEqual(draft['comparisons'],manifest['pairs'])
+        with self.assertRaises(ValueError):validate_results(manifest,draft)
+        project.save({'revision':revision,'pair':ids[0],'decision':'partial','comment':'Variant','pair_reviewer':'Expert'})
+        self.assertIn(ids[0],project.results(allow_incomplete=True)['remaining'])
+        for identity in ids:
+            project.save({'revision':project.progress['revision'],'pair':identity,'decision':'yes','pair_reviewer':'Expert'})
+        self.assertEqual(project.results(allow_incomplete=True)['schema'],'signcorra-expert-results-v1')
+        self.assertTrue(project.results(allow_incomplete=True)['final'])
+
+    def test_drawer_state_survives_reopen_without_annotation_revisions(self):
+        self.build();project=ReviewProject(self.output/'project/project.json')
+        self.assertEqual(project.view_settings(),{})
+        project.view_settings({'tools_open':True})
+        reopened=ReviewProject(project.path)
+        self.assertTrue(reopened.view_settings()['tools_open'])
+        self.assertEqual(project.progress['revision'],0)
+        self.assertFalse(project.progress_path.exists())
+        for settings in ({'tools_open':'false'},{'password':'secret'}):
+            with self.assertRaises(ValueError):project.view_settings(settings)
+        self.assertTrue(project.view_settings()['tools_open'])
+
     def test_existing_output_and_second_writer_are_protected(self):
         self.build()
         with self.assertRaises(FileExistsError):

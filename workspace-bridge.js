@@ -4,7 +4,7 @@
  */
 'use strict';
 const workspaceParams=new URLSearchParams(location.search);
-let advancedDraft=null;
+let advancedDraft=null,viewSaves=Promise.resolve();
 window.SIGNCORRA_WORKSPACE={
   id:workspaceParams.get('project_id'),
   url(path){return '/matching-api/'+encodeURIComponent(this.id)+path;},
@@ -38,6 +38,7 @@ window.SIGNCORRA_WORKSPACE={
       '.desktop-workspace [data-number] textarea,.desktop-workspace #notes{min-height:4rem;height:5rem}',
       '.desktop-workspace .video-actions{gap:.2rem}',
       '.desktop-workspace .video-actions button{padding:.35rem .45rem;font-size:.85rem}',
+      '.desktop-workspace .video-actions button{min-height:3rem}',
       '.desktop-workspace details{margin:.35rem 0}',
       '.desktop-workspace summary{cursor:pointer;font-size:.9rem}',
       '.desktop-workspace #desktop-tools{margin:.2rem .8rem}',
@@ -50,6 +51,11 @@ window.SIGNCORRA_WORKSPACE={
     tools.id='desktop-tools';summary.textContent='Tools · search / progress / backups';
     tools.append(summary,document.querySelector('header'),$('overall-progress'),document.querySelector('.batch-overview'));
     document.body.insertBefore(tools,document.body.firstChild);
+    tools.open=!!catalog.view_preferences?.tools_open;
+    tools.ontoggle=()=>{
+      const settings={tools_open:tools.open};
+      viewSaves=viewSaves.then(()=>api('/api/view-settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(settings)})).catch(error=>tell('Tools preference was not saved: '+error.message,true));
+    };
     document.querySelector('.batch-overview').open=false;
     const sourceComments=document.createElement('section'),caption=document.createElement('h2');
     sourceComments.id='source-comments';caption.textContent='Comments · source';
@@ -57,7 +63,8 @@ window.SIGNCORRA_WORKSPACE={
     const oldLabel=$('notes').parentElement;$('notes').setAttribute('aria-label','Comments · source');
     sourceComments.append(caption,flags,$('notes'));oldLabel.remove();
     document.querySelector('.sticky').append(sourceComments);
-    const review=document.createElement('details'),reviewCaption=document.createElement('summary');
+    const review=document.createElement('section'),reviewCaption=document.createElement('h2');
+    review.id='source-review';
     reviewCaption.textContent='Source review / issues';review.append(reviewCaption,$('outcomes'),$('flags'));
     review.hidden=catalog.review_mode==='expert';document.querySelector('.sticky').append(review);
     this.layout();
@@ -75,7 +82,7 @@ window.addEventListener('message',async event=>{
   const message=event.data;
   if(message.project_id!==window.SIGNCORRA_WORKSPACE.id)return;
   try{
-    await save();
+    await save();await viewSaves;
     if(Object.keys(dirtyClips).length || restoreContext?.edited)throw Error('Advanced has unsaved work. Download a batch backup and resolve it before leaving.');
     const settings=await api('/api/settings');
     const previous=settings.progress.preferences.position;

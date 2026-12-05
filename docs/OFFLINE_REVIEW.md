@@ -11,8 +11,8 @@
    or **NO** for each source/reference comparison and add any useful comment.
 4. **Previous**, **Next** and **Next unfinished** let you revisit comparisons.
    Work saves on this computer. The next launch resumes the same project.
-5. **Finish & export results** downloads one JSON when every comparison has a
-   YES/NO decision. Save it outside the review folder and send it to the coordinator.
+5. **Export results** downloads final JSON when every comparison has a
+   YES/NO decision, or a clearly marked progress JSON while review is incomplete. Save it outside the review folder and send it to the coordinator.
 6. Use **Save & exit**. The app stops playback and shows a closed screen. Keep the folder until the coordinator confirms import; then
    it can be deleted. Deleting the project also deletes its local progress/history.
 
@@ -168,8 +168,8 @@ Simple. A failed or conflicted save keeps Advanced mounted; preserve its pending
 backup rather than closing the browser. The Advanced batch-backup control is a
 recovery/diagnostic copy; it can be previewed with Import batch backup or Recover drafts. Comments are
 part of conflict detection. Choose saved, backup or defer explicitly when they
-differ. The header's Finish & export results produces the final
-expert-results JSON used for coordinator import.
+differ. The header's Export results produces final expert-results JSON when complete,
+or a progress snapshot while unfinished. Only final results enter expert import.
 
 Both modes preserve original reference numbers, including gaps. Baseline recordings
 outside the assignment are not displayed, served or judged. A group edit validates
@@ -256,3 +256,25 @@ all supplied references are explicitly NO.
 The welcome screen highlights the current project. Its project list shows local
 last-opened dates, newest first; supplied projects not yet opened are labelled as
 such. The header also identifies the active project while reviewing.
+
+## Exporting unfinished work and remembering Tools
+
+**Export results** works before every comparison is finished. After saving current
+edits, it downloads `SignCorra-progress-….json` when any required decision remains.
+This uses `signcorra-progress-export-v1`, `final: false`, explicit remaining IDs,
+and a record for every supplied comparison. Unanswered entries stay `null`;
+comments, original attribution, source context, reference IDs/numbers, review
+revision and resume preferences are preserved. An expert Partial match also stays
+unfinished until YES/NO. A complete review exports the usual final-results schema.
+
+A progress export is a saved-data snapshot for inspection/sharing, **not a final
+expert result or an automatic restore**. Final expert import rejects it. Resume
+from the original project folder; use Advanced batch backups/Recover drafts for
+the supported preview-and-restore workflow. Keep the project until final import is
+confirmed. Failed saves remain a separate unsent-work problem; preserve/recover
+those drafts before exporting rather than assuming an export includes them.
+
+Tools expansion is remembered per project in `project/view-settings.json`, separate
+from annotation revisions. It survives mode/project switches, runtime updates and
+loopback-port changes when reopening that project. Source review/issues stays
+visible in matching projects; expert assignments keep their restricted scope.

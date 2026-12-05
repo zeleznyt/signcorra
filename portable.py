@@ -218,7 +218,7 @@ def _write_bundle(manifest,wanted,media_provider,output):
         atomic(stage/'project/project.json', manifest)
         (stage/'results').mkdir()
         controls='Match, Partial match or No in Advanced mode' if manifest.get('purpose')=='matching' else 'YES or NO'
-        (stage/'READ_ME_FIRST.txt').write_text('Open SignCorra.exe on Windows (or the supplied Linux launcher).\nEnter your name, confirm the supplied local data, and review each comparison.\nUse '+controls+', with optional comments. Work saves automatically.\nFinish & export results creates the JSON to send back. Keep it outside this folder.\nKeep this folder until your coordinator confirms the returned file was imported.\n', encoding='utf-8')
+        (stage/'READ_ME_FIRST.txt').write_text('Open SignCorra.exe on Windows (or the supplied Linux launcher).\nEnter your name, confirm the supplied local data, and review each comparison.\nUse '+controls+', with optional comments. Work saves automatically.\nExport results creates final JSON when complete, or a marked progress snapshot while unfinished. Send final results back. Keep it outside this folder.\nKeep this folder until your coordinator confirms the returned file was imported.\n', encoding='utf-8')
         os.rename(stage, output)
         return manifest
     finally:
@@ -444,7 +444,31 @@ class ReviewProject:
             self.verified_media[identity] = stamp
         return path
 
-    def results(self):
+    def view_settings(self,settings=None):
+        """Project-local presentation state, independent of annotation revisions.
+
+        The desktop's lifetime project lock serializes external writers. Drawer
+        changes never invalidate in-flight annotations or change reviewer credit.
+        Keeping this file beside the project survives runtime/loopback-port changes.
+        """
+        with self.lock:
+            path=self.path.parent/'view-settings.json'
+            value=json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
+            if settings is not None:
+                if not isinstance(settings,dict) or set(settings)-{'tools_open'} or any(type(v) is not bool for v in settings.values()):
+                    raise ValueError('Invalid project view settings')
+                value.update(settings);atomic(path,value)
+            return value
+
+    def results(self,*,allow_incomplete=False):
+        """Export saved evidence; pending work is never invented as a decision.
+
+        Strict final export/import stays unchanged. With allow_incomplete, a
+        distinct progress-export schema retains every supplied comparison, source
+        context, current comments/attribution, revision and resume preferences.
+        It is an auditable snapshot, not an accepted expert adjudication or a
+        restore operation. Unsent browser drafts must be recovered/saved first.
+        """
         with self.lock:
             value = {'schema': MATCHING_RESULT_SCHEMA if self.manifest.get('purpose')=='matching' else RESULT_SCHEMA, 'project_id': self.manifest['project_id'],
                      'catalog_sha256': self.manifest['catalog_sha256'], 'final': True,
@@ -452,5 +476,16 @@ class ReviewProject:
             if self.manifest.get('purpose')=='matching':
                 value['sources']={source:self.source_state(source) for source in self.manifest['baselines']}
                 value['debug_only']=self.manifest.get('debug_only',False)
-            validate_results(self.manifest, value)
+            allowed=('yes','no','partial') if self.manifest.get('purpose')=='matching' else ('yes','no')
+            remaining=[identity for identity in self.pairs if value['reviews'].get(identity,{}).get('decision') not in allowed]
+            if allow_incomplete and remaining:
+                value.update(schema='signcorra-progress-export-v1',final=False,
+                             purpose=self.manifest.get('purpose','expert'),revision=self.progress['revision'],
+                             comparisons=copy.deepcopy(self.manifest['pairs']),
+                             preferences=copy.deepcopy(self.progress['preferences']),
+                             remaining=remaining,completed=len(self.pairs)-len(remaining),total=len(self.pairs))
+                value['reviews']={identity:copy.deepcopy(self.progress['reviews'].get(identity,{'decision':None,'comment':'','reviewer':'','reviewed_at':None})) for identity in self.pairs}
+                value['sources']={source:self.source_state(source) for source in self.manifest['baselines']}
+                value['debug_only']=self.manifest.get('debug_only',False)
+            else:validate_results(self.manifest, value)
             return value

@@ -368,7 +368,7 @@ $('open').onclick=()=>openProject(null);$('open-path').onclick=()=>{const path=$
 $('workspace-export').onclick=()=>$('export').onclick();
 $('export').onclick=async()=>{
   if(closed || closing || opening || recovering)return;
-  try{await flush();const value=await api('/api/results');download(value,'SignCorra-results-'+data.manifest.project_id.slice(0,8)+'.json');tell('Results exported. Send the JSON file to your coordinator and keep it outside this review folder.');}
+  try{await flush();const value=await api('/api/results?allow_incomplete=1');download(value,(value.final?'SignCorra-results-':'SignCorra-progress-')+data.manifest.project_id.slice(0,8)+'.json');tell(value.final?'Final results exported. Keep the JSON outside this review folder.':'Progress exported with unanswered comparisons. This is not a finished expert result.');}
   catch(error){tell(error.message,true);}
 };
 $('download-draft').onclick=()=>download({project_id:data.manifest.project_id,edits:journal,previous:journalEntries()},'SignCorra-unsent-backup.json');
