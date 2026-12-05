@@ -47,13 +47,15 @@ window.SIGNCORRA_WORKSPACE={
     ].join('\n');
     document.head.append(style);
     const tools=document.createElement('details'),summary=document.createElement('summary');
-    tools.id='desktop-tools';summary.textContent='Tools · search / save / backups';tools.append(summary,document.querySelector('header'));
+    tools.id='desktop-tools';summary.textContent='Tools · search / progress / backups';
+    tools.append(summary,document.querySelector('header'),$('overall-progress'),document.querySelector('.batch-overview'));
     document.body.insertBefore(tools,document.body.firstChild);
     document.querySelector('.batch-overview').open=false;
     const sourceComments=document.createElement('details'),caption=document.createElement('summary');
     sourceComments.id='source-comments';caption.textContent='Comments · source';
     const flags=document.createElement('p');flags.id='initial-flags';
-    sourceComments.append(caption,flags,$('notes').parentElement);
+    const oldLabel=$('notes').parentElement;$('notes').setAttribute('aria-label','Comments · source');
+    sourceComments.append(caption,flags,$('notes'));oldLabel.remove();
     document.querySelector('.sticky').append(sourceComments);
     const review=document.createElement('details'),reviewCaption=document.createElement('summary');
     reviewCaption.textContent='Source review / issues';review.append(reviewCaption,$('outcomes'),$('flags'));
