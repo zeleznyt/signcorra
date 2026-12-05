@@ -333,7 +333,9 @@ separate in Advanced. Selection markers stay beside their button text.
 
 On the welcome screen expand **Connect to a remote server**. Supply a name,
 frontend hostname, your own SSH username and the absolute shared connection JSON
-path supplied by the deployment operator. Choose **Native OpenSSH**, or **WSL on
+path supplied by the deployment operator. This is a path on the remote Linux
+server, not a local Windows file or a video directory; the app cannot infer it
+from your SSH username. Choose **Native OpenSSH**, or **WSL on
 Windows** to reuse Linux-side keys/configuration instead of copying keys into
 Windows. An optional key path selects your own key; blank uses SSH defaults/agent.
 For custom jump-host identities, configure your own OpenSSH configuration as with

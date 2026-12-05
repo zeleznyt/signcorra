@@ -29,7 +29,7 @@ textarea{width:100%;min-height:4rem;resize:vertical}.muted{color:#526a74;font-si
 <label>Connection name <input id="remote-name" maxlength="200"></label>
 <label>Frontend host <input id="remote-host" placeholder="frontend.example.org"></label>
 <label>Your SSH username <input id="remote-user" autocomplete="username"></label></section><section>
-<label>Shared connection JSON <input id="remote-endpoint" placeholder="/shared/app/bridge/connection.json"></label>
+<label>Remote connection file path <input id="remote-endpoint" aria-describedby="remote-endpoint-help" placeholder="/shared/app/bridge/connection.json"></label><p id="remote-endpoint-help" class="muted">The full Linux path on the remote server, supplied by your deployment coordinator. This is not a Windows file or the folder containing videos.</p>
 <label>SSH key path (optional; blank uses SSH defaults/agent) <input id="remote-key"></label>
 <label>SSH environment <select id="remote-transport"><option value="native">Native OpenSSH</option><option value="wsl">WSL on Windows — use existing Linux SSH setup</option></select></label></section></div>
 <p>Frontend login may ask for your password. The private service hop requires your own authorized SSH key or agent. WSL mode reuses keys in WSL; do not copy credentials into the project.</p>

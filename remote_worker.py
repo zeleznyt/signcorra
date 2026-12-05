@@ -37,7 +37,7 @@ def validate(profile):
     if not isinstance(profile,dict) or set(profile)-allowed or any(not isinstance(v,str) or len(v)>4096 or '\0' in v for v in profile.values()):raise ValueError('Use nonsecret connection fields only')
     if not re.fullmatch('[A-Za-z0-9_.-]+',profile.get('host','')) or profile['host'].startswith('-'):raise ValueError('Invalid frontend host')
     if not re.fullmatch('[A-Za-z0-9_-]+',profile.get('username','')) or profile['username'].startswith('-'):raise ValueError('Invalid SSH username')
-    if not re.fullmatch('/[A-Za-z0-9_./-]+',profile.get('endpoint','')):raise ValueError('Use the absolute shared connection.json path')
+    if not re.fullmatch('/[A-Za-z0-9_./-]+',profile.get('endpoint','')):raise ValueError('Enter the full remote Linux path to connection.json (for example /shared/app/bridge/connection.json). Ask your deployment coordinator for this path; do not select a Windows file or a video folder.')
     if profile.get('transport','native') not in ('native','wsl'):raise ValueError('Choose native SSH or WSL')
     return profile
 
