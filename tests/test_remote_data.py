@@ -105,7 +105,9 @@ class RemoteDataTests(unittest.TestCase):
         raw=bundle(HERE);self.assertEqual(raw,bundle(HERE))
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:
             records=json.loads(archive.read('SignCorra-remote-service/FILES.json'))['sha256']
-            for name,digest in records.items():self.assertEqual(hashlib.sha256(archive.read('SignCorra-remote-service/'+name)).hexdigest(),digest)
+            for name,digest in records.items():
+                raw_file=archive.read('SignCorra-remote-service/'+name)
+                self.assertEqual(hashlib.sha256(raw_file).hexdigest(),digest);self.assertNotIn(b'\r\n',raw_file)
             self.assertFalse(any(name.endswith(('.html','.js','.mp4','.exe')) for name in archive.namelist()))
             self.assertIn(b'--data-only',archive.read('SignCorra-remote-service/serve.pbs'))
             archive.extractall(self.fixture.root/'bundle')

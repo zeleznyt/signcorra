@@ -29,6 +29,9 @@ def bundle(root):
     files['LICENSE']=(root/'LICENSE').read_bytes()
     for name in ('serve.pbs','serve.slurm'):
         files[name]=(root/'examples'/name).read_bytes().replace(b'--config "$SIGNCORRA_CONFIG"',b'--config "$SIGNCORRA_CONFIG" --data-only')
+    # Windows native CI may check out CRLF. Every bundled file is text destined
+    # for a remote Python/Linux shell; canonical LF keeps shebangs/jobs runnable.
+    files={name:raw.replace(b'\r\n',b'\n') for name,raw in files.items()}
     manifest={name:hashlib.sha256(raw).hexdigest() for name,raw in sorted(files.items())}
     files['FILES.json']=(json.dumps({'version':files['VERSION'].decode().strip(),'sha256':manifest},indent=2)+'\n').encode()
     output=io.BytesIO()

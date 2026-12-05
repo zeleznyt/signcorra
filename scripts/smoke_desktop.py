@@ -46,7 +46,9 @@ def main():
             with zipfile.ZipFile(io.BytesIO(call('/api/remote/setup-bundle'))) as service_zip:
                 assert service_zip.testzip() is None
                 service_files=json.loads(service_zip.read('SignCorra-remote-service/FILES.json'))
-                for name,digest in service_files['sha256'].items():assert hashlib.sha256(service_zip.read('SignCorra-remote-service/'+name)).hexdigest()==digest
+                for name,digest in service_files['sha256'].items():
+                    raw_file=service_zip.read('SignCorra-remote-service/'+name)
+                    assert hashlib.sha256(raw_file).hexdigest()==digest and b'\r\n' not in raw_file
                 assert not any(name.endswith(('.html','.js','.mp4','.exe')) for name in service_zip.namelist())
             data=json.loads(call('/api/project'));assert data['manifest']['project_id']==manifest['project_id']
             # Repeated double-click must reuse the service, not fail a project lock.
