@@ -76,6 +76,9 @@ async function reviewWorkspaceTests(testExit=false){
  await elements.get('export').onclick();check(downloaded?.startsWith('SignCorra-results-'),'Final export downloads JSON');
  await elements.get('home-button').onclick();await tick();
  check(elements.get('welcome-reviewer').value==='Expert' && elements.get('welcome-mode').value==='simple','Projects returns to welcome with remembered settings');
+ await elements.get('continue').onclick();await tick();
+ check(!elements.get('review').hidden && elements.get('reviewer').value==='Expert','Continue opens the selected project with remembered identity and mode');
+ await elements.get('home-button').onclick();
  elements.get('project-path').value='two';await elements.get('open-path').onclick();await tick();
  check(elements.get('welcome-reviewer').value==='Second expert' && !elements.get('home').hidden,'Choosing another project restores welcome settings before review');
  await elements.get('start').onclick();await tick();await elements.get('home-button').onclick();

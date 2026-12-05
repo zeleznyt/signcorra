@@ -59,7 +59,7 @@ def main():
                 page.locator('#welcome-reviewer').fill('Synthetic expert')
                 page.locator('#welcome-mode').select_option('simple')
                 page.screenshot(path=str(args.output/'welcome.png'),full_page=True)
-                page.locator('#start').click()
+                page.locator('#continue').click()
                 expect(page.locator('#review')).to_be_visible()
                 page.locator('#yes').click()
                 page.locator('#comment').fill('First synthetic comment')

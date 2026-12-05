@@ -308,7 +308,12 @@ $('play').onclick=async()=>{
 };
 $('pause').onclick=()=>videos().forEach(video=>video.pause());
 $('reset').onclick=()=>videos().forEach(video=>{video.pause();video.currentTime=0;});
-$('home-button').onclick=showHome;$('continue').onclick=()=>openProject(home.last_project);
+$('home-button').onclick=showHome;
+$('continue').onclick=async()=>{
+  if(!data)await openProject(home.last_project);
+  if(data && $('welcome-reviewer').value.trim())await startProject();
+  else $('welcome-reviewer').focus();
+};
 $('open').onclick=()=>openProject(null);$('open-path').onclick=()=>openProject($('project-path').value);
 $('workspace-export').onclick=()=>$('export').onclick();
 $('export').onclick=async()=>{
