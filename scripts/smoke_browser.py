@@ -369,14 +369,32 @@ def main():
                 expect(remote_frame.locator('#main')).to_be_visible()
                 expect(remote_frame.locator('#app-version')).to_contain_text('0.3.')
                 page.route('**/remote-api/*/api/state/*',lambda route:route.abort() if route.request.method=='POST' else route.continue_())
+                remote_frame.locator('#reviewer').fill('Remote synthetic reviewer')
+                remote_frame.locator('#speed').select_option('0.5')
                 remote_frame.locator('#notes').fill('Unsent remote annotation')
                 expect(remote_frame.locator('#save-indicator')).to_contain_text('UNSAVED')
                 page.locator('#remote-disconnect').click()
                 expect(page.locator('#remote-workspace-message')).to_contain_text('cancelled')
                 assert workspace.remote.stops==0
+                profile=workspace.remote.profile['id']
+                assert workspace.remote_client.drafts(profile)
+                # Simulate lost browser-origin storage: only the desktop's private
+                # disk copy can rehydrate this pending snapshot after reload.
+                page.evaluate("()=>{for(const key of Object.keys(localStorage))if(key.startsWith('signcorra-pending-'))localStorage.removeItem(key)}")
+                page.once('dialog',lambda dialog:dialog.accept())
+                page.reload()
+                expect(remote_frame.locator('#main')).to_be_visible()
+                expect(remote_frame.locator('#reviewer')).to_have_value('Remote synthetic reviewer')
+                expect(remote_frame.locator('#speed')).to_have_value('0.5')
+                remote_frame.locator('#recover-drafts').click()
+                remote_frame.get_by_role('button',name=re.compile('Restore browser draft')).first.click()
+                expect(remote_frame.locator('#recovery-title')).to_contain_text('Preview backup')
+                remote_frame.locator('#apply-recovery').click()
+                expect(remote_frame.locator('#recovery-title')).to_have_text('Recovery applied')
+                expect(remote_frame.locator('#notes')).to_have_value('Unsent remote annotation')
+                assert workspace.remote.fixture.app.payload('0001')['states']['example']['notes']=='Unsent remote annotation'
+                assert workspace.remote_client.drafts(profile)==[]
                 page.unroute('**/remote-api/*/api/state/*')
-                remote_frame.locator('#retry').click()
-                expect(remote_frame.locator('#save-indicator')).to_contain_text('Saved')
                 page.locator('#remote-disconnect').click()
                 expect(page.locator('#home')).to_be_visible()
                 assert workspace.remote.stops==1

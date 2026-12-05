@@ -41,6 +41,7 @@ def main():
                 headers={'X-SignCorra-Token':info['token']}
                 if body is not None:headers.update({'Content-Type':'application/json','Origin':base})
                 with urllib.request.urlopen(urllib.request.Request(base+path,data,headers),timeout=10) as r:return r.read()
+            assert b'SIGNCORRA_TRANSPORT' in call('/remote-view.js')
             assert b'Remote data, local interface' in call('/remote-setup')
             with zipfile.ZipFile(io.BytesIO(call('/api/remote/setup-bundle'))) as service_zip:
                 assert service_zip.testzip() is None
