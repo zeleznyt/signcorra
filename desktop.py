@@ -259,7 +259,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self.allowed_host():
                 return self.json({'error':'Use the local app address'},403)
             path=urlsplit(self.path).path
-            static={'/':('review.html','text/html; charset=utf-8'),'/review.js':('review.js','text/javascript; charset=utf-8'),'/session.js':('session.js','text/javascript; charset=utf-8'),'/favicon.png':('docs/linked_teal_video_frames.png','image/png')}
+            static={'/remote-closed':('remote-closed.html','text/html; charset=utf-8'),'/':('review.html','text/html; charset=utf-8'),'/review.js':('review.js','text/javascript; charset=utf-8'),'/session.js':('session.js','text/javascript; charset=utf-8'),'/favicon.png':('docs/linked_teal_video_frames.png','image/png')}
             if path in static:
                 if path=='/' and self.authorized():self.server.lifetime.reserve_launch()
                 name,mime=static[path]

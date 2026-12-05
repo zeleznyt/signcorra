@@ -544,10 +544,13 @@ async function leaveRemoteFrame(){
   // Navigate first, while SSH is still alive. The remote frame's own
   // beforeunload warning can cancel leaving when it has unsaved annotations.
   return new Promise(resolve=>{
-    const frame=$('remote-frame');let timer;
-    const done=value=>{clearTimeout(timer);frame.removeEventListener('load',loaded);resolve(value);};
-    const loaded=()=>{try{if(frame.contentWindow.location.href.startsWith('about:blank'))done(true);}catch(_){};};
-    frame.addEventListener('load',loaded);timer=setTimeout(()=>done(false),3000);frame.src='about:blank#disconnect-'+Date.now();
+    const frame=$('remote-frame'),nonce=crypto.randomUUID();let timer;
+    const done=value=>{clearTimeout(timer);window.removeEventListener('message',received);resolve(value);};
+    const received=event=>{
+      if(event.origin===location.origin && event.source===frame.contentWindow && event.data?.type==='signcorra:remote-left' && event.data.nonce===nonce)done(true);
+    };
+    window.addEventListener('message',received);timer=setTimeout(()=>done(false),3000);
+    frame.src='/remote-closed?nonce='+encodeURIComponent(nonce);
   });
 }
 async function disconnectRemote(){

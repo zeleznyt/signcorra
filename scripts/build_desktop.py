@@ -33,7 +33,7 @@ def main():
              '--workpath',str(output/'build'),'--specpath',str(output/'spec'),
              '--hidden-import','tkinter.filedialog','--hidden-import','tkinter.messagebox']
     if os.name=='nt':command+=['--windowed','--icon',str(ROOT/'docs/linked_teal_video_frames.png')]
-    for filename in ['review.html','review.js','viewer.html','viewer.js','workspace-bridge.js','session.js','VERSION']:
+    for filename in ['review.html','remote-closed.html','review.js','viewer.html','viewer.js','workspace-bridge.js','session.js','VERSION']:
         command+=['--add-data',str(ROOT/filename)+':.']
     command+=['--add-data',str(ROOT/'docs/linked_teal_video_frames.png')+':docs',str(ROOT/'desktop.py')]
     subprocess.run(command,cwd=ROOT,check=True)
