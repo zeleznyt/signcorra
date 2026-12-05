@@ -12,9 +12,13 @@ initial annotations are read-only context. This is an expert-assignment adapter,
 not permission to broaden a package into a new resource-matching project.
 """
 import copy
+import json
+import re
+import uuid
 from collections import defaultdict
-from portable import pair_id
+from portable import pair_id, atomic, sha, now
 from server import numbers
+from expert_import import _raw_upload
 
 
 class PreparedMatching:
@@ -39,7 +43,7 @@ class PreparedMatching:
                 pair=assigned.get(identity)
                 if pair:
                     rid=pair.get('reference_resource') or 'reference'
-                    key=rid+'::'+pair['reference_label']
+                    key=pair.get('reference_group') or rid+'::'+pair['reference_label']
                     resources[rid]={'name':rid}
                     groups[key]={'resource':rid,'label':pair['reference_label']}
                     record={'clip_id':identity,'number':number,'label':key,'speaker':pair['speaker'],
@@ -54,28 +58,29 @@ class PreparedMatching:
         return {'schema':'signcorra-catalog-v1','title':p.manifest['title'],'review_mode':'expert',
                 'sampling':'all','batches':dict(batches),'reference_bank':dict(bank),'reference_groups':groups,
                 'resources':resources,'catalog_sha256':p.manifest['project_id'],'app_version':version,
-                'capabilities':['clip-merge-v1'],'preferences':copy.deepcopy(p.progress['preferences'])}
+                'capabilities':['clip-merge-v1','backup-restore-v1'],'preferences':copy.deepcopy(p.progress['preferences'])}
 
-    def payload(self, batch):
+    def payload(self, batch, progress=None):
         # Each committed progress dictionary is immutable; pin one snapshot.
-        progress=self.project.progress
+        progress=progress if progress is not None else self.project.progress
         states={}
         for source,pairs in self.by_source.items():
             if pairs[0]['batch']!=batch:continue
-            yes=[];no=[];pending=[];comments={}
+            yes=[];no=[];pending=[];comments={};reviews={}
             for pair in pairs:
                 result=progress['reviews'].get(pair['id'],{})
                 {'yes':yes,'no':no}.get(result.get('decision'),pending).append(pair['number'])
                 comments[str(pair['number'])]=result.get('comment','')
+                if result:reviews[str(pair['number'])]=copy.deepcopy(result)
             states[source]={'matching_mode':'whole_item_v1','matches':{'0':', '.join(map(str,yes))},
                 'partial_matches':', '.join(map(str,pending)),'rejected_numbers':no,'flags':[],
-                'notes':pairs[0].get('source_comment',''),'pair_comments':comments,
+                'notes':pairs[0].get('source_comment',''),'pair_comments':comments,'pair_reviews':reviews,
                 'reference_scope':'all_recordings','reviewed':not pending}
         if not states:raise ValueError('Unknown assignment batch')
         return {'schema':'signcorra-decisions-v1','catalog_sha256':self.project.manifest['project_id'],
                 'revision':progress['revision'],'batch':batch,'states':states,'conflicts':[]}
 
-    def save(self,batch,request):
+    def _edits(self,batch,request,preserve=False):
         if request.get('catalog_sha256')!=self.project.manifest['project_id']:
             raise ValueError('This edit belongs to a different project')
         states=request.get('states')
@@ -95,6 +100,8 @@ class PreparedMatching:
             if not isinstance(rejected,list) or any(type(n) is not int for n in rejected):
                 raise ValueError('Invalid rejected numbers')
             rejected=set(rejected);assigned={pair['number'] for pair in pairs}
+            records=state.get('pair_reviews',{})
+            if not isinstance(records,dict):raise ValueError('Invalid pair attribution records')
             comments=state.get('pair_comments',{})
             if not isinstance(comments,dict) or set(comments)-{str(n) for n in assigned}:
                 raise ValueError('Comment is outside assigned reference scope')
@@ -102,9 +109,21 @@ class PreparedMatching:
                 raise ValueError('Selections must be disjoint and inside assigned reference scope')
             for pair in pairs:
                 number=pair['number']
-                edits.append({'pair':pair['id'],'decision':'yes' if number in full else 'no' if number in rejected else None,
-                    'comment':comments.get(str(number),self.project.progress['reviews'].get(pair['id'],{}).get('comment','')),
-                    'pair_reviewer':request['reviewer']})
+                choice='yes' if number in full else 'no' if number in rejected else None
+                comment=comments.get(str(number),self.project.progress['reviews'].get(pair['id'],{}).get('comment',''))
+                author=request['reviewer']
+                old=records.get(str(number),{}) if preserve else {}
+                if not isinstance(old,dict):raise ValueError('Invalid saved pair attribution')
+                if old.get('decision')==choice and old.get('comment','')==comment:
+                    author=old.get('reviewer') or author
+                edit={'pair':pair['id'],'decision':choice,'comment':comment,'pair_reviewer':author}
+                if preserve and old.get('decision')==choice and old.get('comment','')==comment and old.get('reviewed_at'):
+                    edit['pair_reviewed_at']=old['reviewed_at']
+                edits.append(edit)
+        return edits
+
+    def save(self,batch,request):
+        edits=self._edits(batch,request)
         self.project.save_many(request.get('revision'),edits)
         return self.payload(batch)
 
@@ -117,3 +136,104 @@ class PreparedMatching:
     def settings(self,value):
         preferences=value.get('preferences',{})
         return self.project.save({'revision':self.project.progress['revision'],'preferences':preferences})
+
+    @property
+    def recovery_dir(self):
+        return self.project.path.parent/'advanced-recovery'
+
+    def pending(self):
+        result=[]
+        for path in sorted((self.recovery_dir/'uploads').glob('*.meta.json')):
+            value=json.loads(path.read_text(encoding='utf-8'))
+            if value.get('status')=='pending':result.append(value)
+        return result
+
+    @staticmethod
+    def signature(state):
+        state=state or {}
+        # Comments are semantic evidence; auto completion/flags are presentation.
+        return {'full':sorted({n for text in state.get('matches',{}).values() for n in numbers(text,1000000)}),
+                'partial':numbers(state.get('partial_matches',''),1000000),
+                'rejected':sorted(state.get('rejected_numbers',[])),
+                'comments':state.get('pair_comments',{})}
+
+    def preview(self,request):
+        actor=request.get('reviewer','')
+        if not isinstance(actor,str) or not actor.strip():raise ValueError('Enter your annotator name')
+        text=request.get('backup_text')
+        if text is None:
+            digest=request.get('upload_sha256','')
+            if not isinstance(digest,str) or not re.fullmatch('[a-f0-9]{64}',digest):raise ValueError('Invalid backup identity')
+            text=(self.recovery_dir/'uploads'/(digest+'.json')).read_text(encoding='utf-8')
+        if not isinstance(text,str) or len(text.encode('utf-8'))>20000000:raise ValueError('Choose an Advanced backup JSON')
+        backup=json.loads(text)
+        if not isinstance(backup,dict) or backup.get('catalog_sha256')!=self.project.manifest['project_id']:
+            raise ValueError('Backup belongs to a different project')
+        author=backup.get('reviewer') or actor
+        if not isinstance(author,str) or len(author)>200:raise ValueError('Invalid backup annotator')
+        batch=backup.get('batch');incoming=backup.get('states')
+        version=backup.get('revision');versions=backup.get('base_revisions',{})
+        if type(version) is not int or version<0 or not isinstance(versions,dict):
+            raise ValueError('Invalid backup revision')
+        # Validate all identities, choices and comments without writing progress.
+        for edit in self._edits(batch,dict(backup,reviewer=author),preserve=True):
+            self.project._propose(dict(edit,revision=self.project.progress['revision']),self.project.progress)
+        current=self.payload(batch);rows=[]
+        for clip,state in incoming.items():
+            base_revision=versions.get(clip,version)
+            if type(base_revision) is not int or base_revision<0:raise ValueError('Invalid clip base revision')
+            history=self.project.path.parent/'history'/('{:08d}.json'.format(base_revision))
+            base=None
+            if base_revision==current['revision']:base=current['states'][clip]
+            elif base_revision==0:base=self.payload(batch,{'reviews':{},'revision':0})['states'][clip]
+            elif history.is_file():
+                progress=json.loads(history.read_text(encoding='utf-8'))
+                if progress.get('project_id')==self.project.manifest['project_id']:
+                    base=self.payload(batch,progress)['states'][clip]
+            local=self.signature(state);remote=self.signature(current['states'][clip])
+            original=None if base is None else self.signature(base)
+            action='same' if local==remote else 'conflict' if base is None else 'server_only' if local==original else 'restore' if remote==original else 'conflict'
+            rows.append({'clip_id':clip,'action':action,'base_available':base is not None,'base':base,
+                         'incoming':state,'server':current['states'][clip]})
+        digest=sha(text.encode('utf-8'));folder=self.recovery_dir/'uploads'
+        _raw_upload(folder/(digest+'.json'),text.encode('utf-8'),0o600)
+        atomic(folder/(digest+'.meta.json'),{'sha256':digest,'batch':batch,'reviewer':author,
+               'created_at':now(),'status':'pending'})
+        token=uuid.uuid4().hex
+        result={'token':token,'batch':batch,'upload_sha256':digest,'target_revision':current['revision'],
+                'rows':rows,'reviewer':author,'status':'preview'}
+        atomic(self.recovery_dir/'previews'/(token+'.json'),result)
+        return result
+
+    def commit(self,request):
+        token=request.get('token','')
+        if not isinstance(token,str) or not re.fullmatch('[a-f0-9]{32}',token):raise ValueError('Invalid preview token')
+        path=self.recovery_dir/'previews'/(token+'.json')
+        if not path.is_file():raise ValueError('Preview missing; upload the backup again')
+        plan=json.loads(path.read_text(encoding='utf-8'))
+        current=self.payload(plan['batch'])
+        if plan['status']=='committed':return dict(current,already_applied=True,deferred=plan['deferred'])
+        if current['revision']!=plan['target_revision']:
+            return {'stale_preview':True,'kind':'preview_stale','error':'Saved work changed. Refresh the preview before applying; your backup is preserved.'}
+        choices=request.get('resolutions',{})
+        if not isinstance(choices,dict) or set(choices)-{r['clip_id'] for r in plan['rows']}:raise ValueError('Unknown resolution')
+        edits=[];deferred=[];restored=[]
+        actor=request.get('reviewer','')
+        if not isinstance(actor,str) or not actor.strip():raise ValueError('Enter the resolving annotator name')
+        for row in plan['rows']:
+            resolution=choices.get(row['clip_id'],{})
+            if not isinstance(resolution,dict):raise ValueError('Invalid resolution')
+            choice=resolution.get('choice','incoming' if row['action']=='restore' else 'server' if row['action']!='conflict' else '')
+            if choice=='defer':deferred.append(row['clip_id'])
+            elif choice=='server':pass
+            elif choice=='incoming':
+                edits.extend(self._edits(plan['batch'],{'catalog_sha256':self.project.manifest['project_id'],
+                    'states':{row['clip_id']:row['incoming']},'reviewer':plan['reviewer']},preserve=True))
+                restored.append(row['clip_id'])
+            else:raise ValueError('Choose saved, backup or defer for each conflict')
+        self.project.save_many(current['revision'],edits)
+        plan.update(status='committed',deferred=deferred,resolved_by=actor,applied_revision=self.project.progress['revision'])
+        atomic(path,plan)
+        meta=self.recovery_dir/'uploads'/(plan['upload_sha256']+'.meta.json')
+        info=json.loads(meta.read_text(encoding='utf-8'));info['status']='pending' if deferred else 'restored';atomic(meta,info)
+        return dict(self.payload(plan['batch']),deferred=deferred,restored_clips=restored)

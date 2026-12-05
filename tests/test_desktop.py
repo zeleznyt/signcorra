@@ -137,6 +137,15 @@ class DesktopTests(unittest.TestCase):
         progress=json.loads(raw)['progress']
         self.assertEqual(next(iter(progress['reviews'].values()))['comment'],'Shared expert comment')
         self.assertEqual(self.request(path+'/media/reference/source02%3A%3Aa')[0].status,400)
+        _,raw=self.request(path+'/api/state/0001')
+        backup=json.loads(raw);backup['reviewer']='Expert'
+        backup['states']['source01::x']['pair_comments']['3']='Recovered through HTTP'
+        response,raw=self.request(path+'/api/recovery/preview',{'backup_text':json.dumps(backup),'reviewer':'Coordinator'})
+        self.assertEqual(response.status,200)
+        plan=json.loads(raw)
+        response,raw=self.request(path+'/api/recovery/commit',{'token':plan['token'],'reviewer':'Coordinator'})
+        self.assertEqual(response.status,200)
+        self.assertEqual(json.loads(raw)['states']['source01::x']['pair_comments']['3'],'Recovered through HTTP')
 
     def test_connection_username_saved_without_secrets(self):
         state=ClientState(self.root/'profile.json')

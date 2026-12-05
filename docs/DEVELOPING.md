@@ -162,3 +162,11 @@ snapshot prevents returning old choices with a newer revision during reads.
 Prepared expert packages retain their original initial-review baselines; the
 adapter never writes them or the original annotation server. General resource
 setup and remote connection configuration remain a separate next stage.
+
+
+Prepared Advanced recovery retains original upload bytes by SHA-256, previews
+against known progress-history revisions and requires saved/backup/defer choices
+for conflicts, including comment-only conflicts. Its restore writes the same
+pair records atomically. Exact stored reviewer/timestamps are retained when the
+backup supplies matching original pair evidence; otherwise draft attribution
+comes from the backup editor. Stale previews never overwrite newer work.

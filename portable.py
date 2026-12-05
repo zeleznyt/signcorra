@@ -176,7 +176,7 @@ def build_review(catalog, payloads, media_provider, output, *, title='Expert rev
             pairs.append({'id': pair_id(source, reference['clip_id']), 'source': source,
                           'reference': reference['clip_id'], 'number': n, 'batch': batch,
                           'source_labels': item['translation_raw'], 'reference_label': group.get('label', reference['label']),
-                          'reference_resource': reference.get('resource', ''), 'speaker': reference.get('speaker', 'unknown'),
+                          'reference_group': reference['label'], 'reference_resource': reference.get('resource', ''), 'speaker': reference.get('speaker', 'unknown'),
                           'source_comment': state.get('notes', '')})
     if separate and other_issues == 'error':
         raise ValueError(str(len(separate))+' source items have issue flags without yellow references; choose separate handling explicitly')
@@ -293,10 +293,13 @@ class ReviewProject:
             reviewer = reviewer.strip()
             if decision and not reviewer:
                 raise ValueError('Enter your annotator name first')
+            timestamp=request.get('pair_reviewed_at')
+            if timestamp is not None and (not isinstance(timestamp,str) or not timestamp or len(timestamp)>100):
+                raise ValueError('Invalid original review timestamp')
             old = proposed['reviews'].get(identity, {})
             # A view/name preference change never reattributes old reviews.
             same = old.get('decision') == decision and old.get('comment', '') == comment
-            proposed['reviews'][identity] = old if same and old else {'decision': decision, 'comment': comment, 'reviewer': reviewer, 'reviewed_at': now() if decision else None}
+            proposed['reviews'][identity] = old if same and old else {'decision': decision, 'comment': comment, 'reviewer': reviewer, 'reviewed_at': (timestamp or now()) if decision else None}
         return proposed
 
     def _commit(self, proposed):

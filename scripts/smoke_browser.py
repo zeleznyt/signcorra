@@ -10,6 +10,7 @@ Screenshots/results contain only synthetic project metadata.
 """
 import argparse
 import json
+import re
 from pathlib import Path
 import tempfile
 import threading
@@ -98,6 +99,34 @@ def main():
                 results=json.loads(destination.read_text())
                 assert {r['decision'] for r in results['reviews'].values()}=={'yes','no'}
 
+                # A browser draft survives refresh and is explicitly previewed.
+                page.locator('#mode').select_option('advanced')
+                expect(frame.locator('#main')).to_be_visible()
+                frame.locator('#main').evaluate('''async () => {
+                  const id=window.SIGNCORRA_WORKSPACE.id;
+                  const value=await api('/api/state/0001');
+                  value.states['source01::x'].pair_comments['1']='Recovered after refresh';
+                  value.reviewer='Synthetic expert';
+                  value.base_revisions={'source01::x':value.revision};
+                  value.schema='signcorra-pending-backup-v3';
+                  localStorage.setItem('signcorra-pending-'+id+'-refresh-test',JSON.stringify(value));
+                }''')
+                page.reload()
+                expect(page.locator('#home')).to_be_visible()
+                page.locator('#start').click()
+                expect(frame.locator('#main')).to_be_visible()
+                frame.locator('#recover-drafts').click()
+                frame.get_by_role('button',name=re.compile('Restore browser draft')).click()
+                expect(frame.locator('#recovery-title')).to_contain_text('Preview backup')
+                frame.locator('#apply-recovery').click()
+                expect(frame.locator('[data-number="1"] textarea')).to_have_value('Recovered after refresh')
+                page.locator('#mode').select_option('simple')
+                expect(page.locator('#comment')).to_have_value('Recovered after refresh')
+                with page.expect_download() as downloaded:
+                    page.locator('#export').click()
+                downloaded.value.save_as(str(destination))
+                assert any(r['comment']=='Recovered after refresh' for r in json.loads(destination.read_text())['reviews'].values())
+
                 page.locator('#home-button').click()
                 expect(page.locator('#welcome-reviewer')).to_have_value('Synthetic expert')
                 page.locator('#open').click()
@@ -112,7 +141,7 @@ def main():
                 expect(page.locator('#welcome-reviewer')).to_have_value('Synthetic expert')
                 expect(page.locator('#welcome-mode')).to_have_value('simple')
                 page.locator('#start').click()
-                expect(page.locator('#comment')).to_have_value('Updated first comment')
+                expect(page.locator('#comment')).to_have_value('Recovered after refresh')
 
                 page.locator('#mode').select_option('advanced')
                 expect(frame.locator('#main')).to_be_visible()
@@ -130,7 +159,7 @@ def main():
                 thread.join(timeout=10)
                 assert not thread.is_alive()
                 assert not errors,errors
-                report={'result':'pass','browser':browser.version,'checks':['real H264 playback at 0.5x','welcome and original Advanced viewer','Simple/original Advanced shared answers/comments and save-before-exit','final JSON download','folder-picker API and per-project preferences','shutdown removes media and stops backend'],'native_dialog_focus':'requires manual Windows check'}
+                report={'result':'pass','browser':browser.version,'checks':['real H264 playback at 0.5x','welcome and original Advanced viewer','Simple/original Advanced shared answers/comments and save-before-exit','final JSON download and explicit Advanced draft recovery after refresh','folder-picker API and per-project preferences','shutdown removes media and stops backend'],'native_dialog_focus':'requires manual Windows check'}
                 (args.output/'report.json').write_text(json.dumps(report,indent=2)+'\n')
                 browser.close()
         finally:

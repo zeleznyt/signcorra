@@ -344,6 +344,7 @@ function navigation() {
   $('mark').textContent=state().reviewed?'Reviewed ✓':'Mark reviewed';
   const status=reviewStatus(state());paintStatus($('source'),status);
   $('clip-result').textContent=status==='matched' && reviewMarker(state())==='~'?(needsExpertReview(state())?'Matched ~ — expert review remains':'Matched ~ — selected signer videos'):{pending:'Not finished',matched:'Matched',rejected:'Rejected — no match',flagged:'Flagged for review'}[status];
+  if(catalog.review_mode==='expert')$('clip-result').textContent=!state().reviewed?'Assignment not finished':selectionNumbers(state(),referenceChoices(catalog,item()).length).length?'Assigned references reviewed · some match':'Assigned references reviewed · none match';
   highlights();paintSearchResults();
 }
 function highlights() {
@@ -676,6 +677,7 @@ function renderRecoveryPreview() {
     }
     const select=document.createElement('select');select.setAttribute('aria-label','Resolve '+item.clip_id);
     [['','Choose a resolution…'],['server','Keep current server'],['incoming','Use backup'],['manual','Resolve video choices manually'],['defer','Defer — keep backup for later']].forEach(([key,text])=>{
+      if(catalog.review_mode==='expert' && key==='manual')return;
       const option=document.createElement('option');option.value=key;option.textContent=text;select.append(option);
     });
     const resolution=ctx.choices[row.clip_id];select.value=resolution.choice;
@@ -854,7 +856,7 @@ window.addEventListener('beforeunload',event=>{if(Object.keys(dirtyClips).length
     reviewer=prefs.reviewer;persistReviewerPreference(reviewer);
     $('speed').value=String(prefs.speed);$('loop').checked=prefs.loop;
     document.querySelector('.brand').hidden=true;$('reviewer').parentElement.hidden=true;
-    for(const id of ['outcomes','flags','mark','import-expert','import-backup','recover-drafts'])$(id).hidden=true;
+    for(const id of ['outcomes','flags','mark','assigned','import-expert'])$(id).hidden=true;
     $('notes').readOnly=true;$('notes').title='Read-only context from the original review';
     $('selection-guide').textContent='YES = match · NO = not a match. Add observations beside each reference video.';
     $('backup-help').textContent='Expert assignment: only the supplied reference videos are editable. Answers and per-video comments save automatically.';

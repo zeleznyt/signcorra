@@ -157,7 +157,9 @@ Mode changes, Projects, final export and Save & exit first ask Advanced to flush
 its pending writes. The shell rereads the same saved pair records before opening
 Simple. A failed or conflicted save keeps Advanced mounted; preserve its pending
 backup rather than closing the browser. The Advanced batch-backup control is a
-recovery/diagnostic copy; the header's Finish & export results produces the final
+recovery/diagnostic copy; it can be previewed with Import batch backup or Recover drafts. Comments are
+part of conflict detection. Choose saved, backup or defer explicitly when they
+differ. The header's Finish & export results produces the final
 expert-results JSON used for coordinator import.
 
 Both modes preserve original reference numbers, including gaps. Baseline recordings

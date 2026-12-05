@@ -238,7 +238,7 @@ class Handler(BaseHTTPRequestHandler):
                 adapter=PreparedMatching(project);route='/'+ '/'.join(parts)
                 if route=='/api/catalog':return self.json(adapter.catalog((HERE/'VERSION').read_text().strip()))
                 if route=='/api/settings':return self.json(project.data())
-                if route=='/api/recovery/pending':return self.json([])
+                if route=='/api/recovery/pending':return self.json(adapter.pending())
                 if route.startswith('/api/state/'):return self.json(adapter.payload(route[len('/api/state/'):]))
                 if route.startswith('/media/'):
                     _,_,kind,clip=route.split('/')
@@ -267,7 +267,8 @@ class Handler(BaseHTTPRequestHandler):
             if not self.allowed_host() or self.headers.get('Origin')!='http://'+self.headers.get('Host','') or self.headers.get('Content-Type')!='application/json':
                 return self.json({'error':'Use the local app window'},403)
             length=int(self.headers.get('Content-Length','0'))
-            if not 0<length<=2_000_000:
+            maximum=20_000_000 if '/api/recovery/' in urlsplit(self.path).path else 2_000_000
+            if not 0<length<=maximum:
                 raise ValueError('Invalid request size')
             value=json.loads(self.rfile.read(length))
             if not isinstance(value,dict):
@@ -286,6 +287,10 @@ class Handler(BaseHTTPRequestHandler):
                     project=w.require_project()
                     if identity!=project.manifest['project_id']:raise ValueError('The active project changed')
                     adapter=PreparedMatching(project);route='/'+ '/'.join(parts)
+                    if route=='/api/recovery/preview':return self.json(adapter.preview(value))
+                    if route=='/api/recovery/commit':
+                        result=adapter.commit(value)
+                        return self.json(result,409 if result.get('stale_preview') else 200)
                     if route.startswith('/api/state/'):return self.json(adapter.save(route[len('/api/state/'):],value))
                     if route=='/api/settings':return self.json(adapter.settings(value))
                     raise ValueError('Unsupported action for a prepared expert assignment')
