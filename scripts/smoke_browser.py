@@ -390,7 +390,11 @@ def main():
                 remote_frame.get_by_role('button',name=re.compile('Restore browser draft')).first.click()
                 expect(remote_frame.locator('#recovery-title')).to_contain_text('Preview backup')
                 remote_frame.locator('#apply-recovery').click()
-                expect(remote_frame.locator('#recovery-title')).to_have_text('Recovery applied')
+                try:expect(remote_frame.locator('#recovery-title')).to_have_text('Recovery applied')
+                except Exception:
+                    diagnostic=remote_frame.locator('body').evaluate("()=>({status:document.getElementById('status').textContent,reviewer,dirty:Object.keys(dirtyClips),preview:restoreContext?.preview,choices:restoreContext?.choices})")
+                    (args.output/'remote-recovery-diagnostic.json').write_text(json.dumps(diagnostic,indent=2))
+                    print(json.dumps(diagnostic));raise
                 expect(remote_frame.locator('#notes')).to_have_value('Unsent remote annotation')
                 assert workspace.remote.fixture.app.payload('0001')['states']['example']['notes']=='Unsent remote annotation'
                 assert workspace.remote_client.drafts(profile)==[]
