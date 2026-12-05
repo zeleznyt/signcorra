@@ -81,7 +81,10 @@ Do not replace a running deployment simply to update the desktop interface.
 5. For a scheduler, adapt the supplied `serve.pbs` or `serve.slurm` to site policy.
    Set `SIGNCORRA_APP=/REMOTE/WORK/SignCorra-remote-service` and
    `SIGNCORRA_CONFIG=/REMOTE/PROJECT/config.json` in your job environment. Submit
-   using your site's normal `qsub` or `sbatch` command. Resource/walltime directives
+   using your site's normal scheduler command. For example, after exporting both
+   variables: `qsub -v SIGNCORRA_APP,SIGNCORRA_CONFIG serve.pbs` or
+   `sbatch --export=ALL serve.slurm`. PBS does not automatically inherit arbitrary
+   shell exports. Resource/walltime directives
    are examples, not portable defaults. Only one job may own an annotation store.
 
 6. Once `bridge/connection.json` appears, enter its **remote Linux path** in the
@@ -91,7 +94,9 @@ Do not replace a running deployment simply to update the desktop interface.
 
 ## Moving an existing deployment to data-only mode
 
-Save or back up pending browser edits first. Stop the old job at an agreed time,
+First update all reviewers to a compatible desktop client: the data-only service
+does not support direct browser-only use of the old remote UI. Save or back up
+pending browser edits, then stop the old job at an agreed time,
 then start the new bundle with the **same private config/catalog/annotation/cache
 paths** and `--data-only`. Do not copy fresh annotations over existing ones. The
 service keeps the original schema, history, reviewer attribution and conflict
