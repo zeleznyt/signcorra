@@ -334,7 +334,7 @@ async function exitWorkspace(){
     if(remoteActive && !await leaveRemoteFrame())throw Error('Remote workspace is still open; save its pending work before exiting.');
     await flush();if(remoteTimer){clearInterval(remoteTimer);remoteTimer=null;}session?.stop();const result=await api('/api/close-tab',{tab:tabId});
     detachMatching();clearMedia();$('home').hidden=true;$('review').hidden=true;$('closed').hidden=false;
-    tell(result.other_tabs?'This tab is closed. SignCorra remains open in other tabs.':'All work saved. SignCorra has stopped. You can close this browser tab.');
+    tell(result.other_tabs?'This tab is closed. SignCorra remains open in other tabs.':remoteActive?'The connection view is closed. The shared server remains running.':'All work saved. SignCorra has stopped. You can close this browser tab.');
     closed=true;
   }catch(error){
     closing=false;disableInputs(false);if(data && !$('review').hidden)render();tell(error.message,true);
