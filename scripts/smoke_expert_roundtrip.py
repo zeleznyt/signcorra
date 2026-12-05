@@ -1,4 +1,4 @@
-"""Synthetic coordinator → native expert → snapshot restore → return/import.
+"""Synthetic coordinator -> native expert -> snapshot restore -> return/import.
 
 Uses the repository's existing H264 fixture. No media encoding, browser install,
 real study data or shared deployment is involved. Both native OS builds execute
@@ -71,7 +71,7 @@ def main():
         assert {record['decision'] for record in source['expert_reviews']}=={'yes','no'}
         revision=saved['revision'];expert_import.commit(app,{'token':plan['token'],'reviewer':'Coordinator'})
         assert app.payload('0001')['revision']==revision
-        print('PASS: prepared assignment → native expert partial export/conflict restore → final YES/NO → coordinator preview/import; original green/context/attribution preserved; retry idempotent')
+        print('PASS: prepared assignment -> native expert partial export/conflict restore -> final YES/NO -> coordinator preview/import; original green/context/attribution preserved; retry idempotent')
     finally:
         if process and process.poll() is None:process.terminate();process.wait(timeout=10)
         fixture.tearDown()
