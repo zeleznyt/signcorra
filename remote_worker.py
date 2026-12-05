@@ -90,7 +90,7 @@ def run(folder,ssh_prefix=None):
         server=metadata(json.loads(raw))
         alias='signcorra-'+hashlib.sha256((frontend+'\n'+endpoint+'\n'+server['service_user']).encode()).hexdigest()
         print('Verify the private server fingerprint: '+server['host_key_fingerprint'],flush=True)
-        print('Private SSH identity: '+alias,flush=True)
+        print('Private SSH identity: '+alias+' (service owner '+server['service_user']+')',flush=True)
         command=ssh+identity+['-N','-T','-J',frontend,'-p',str(server['ssh_port']),'-o','HostKeyAlias='+alias,'-o','ExitOnForwardFailure=yes','-o','ServerAliveInterval=30','-o','ServerAliveCountMax=3','-L','127.0.0.1:'+str(port)+':127.0.0.1:'+str(server['http_port']),server['service_user']+'@'+server['host']]
         process=subprocess.Popen(command)
         url='http://127.0.0.1:'+str(port)+'/'
@@ -120,7 +120,7 @@ def main():
         source=Path(sys.executable).parent/'source/remote_worker.py' if getattr(sys,'frozen',False) else Path(__file__).resolve()
         # Packaged helper is app/ssh/SignCorraSSH: shared source is app/source.
         if not source.is_file() and getattr(sys,'frozen',False):source=Path(sys.executable).parents[2]/'source/remote_worker.py'
-        convert=lambda path:subprocess.check_output(['wsl.exe','--exec','wslpath','-u',str(path)],text=True).strip()
+        convert=lambda path:subprocess.check_output(['wsl.exe','--exec','wslpath','-u',str(path)],text=True,encoding='utf-8').strip()
         return subprocess.call(['wsl.exe','--exec','python3',convert(source),convert(args.folder)])
     return run(args.folder)
 

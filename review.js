@@ -546,8 +546,8 @@ async function leaveRemoteFrame(){
   return new Promise(resolve=>{
     const frame=$('remote-frame');let timer;
     const done=value=>{clearTimeout(timer);frame.removeEventListener('load',loaded);resolve(value);};
-    const loaded=()=>{try{if(frame.contentWindow.location.href==='about:blank')done(true);}catch(_){};};
-    frame.addEventListener('load',loaded);timer=setTimeout(()=>done(false),3000);frame.src='about:blank';
+    const loaded=()=>{try{if(frame.contentWindow.location.href.startsWith('about:blank'))done(true);}catch(_){};};
+    frame.addEventListener('load',loaded);timer=setTimeout(()=>done(false),3000);frame.src='about:blank#disconnect-'+Date.now();
   });
 }
 async function disconnectRemote(){
