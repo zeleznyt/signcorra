@@ -45,6 +45,8 @@ def check_tab_lifetime(root,playwright,output):
         other.reload();expect(other.locator('#home')).to_be_visible()
         other.wait_for_timeout(1300);assert thread.is_alive(),'Refresh lost the lease'
         other.locator('#start').click()
+        expect(other.locator('#review')).to_be_visible()
+        other.wait_for_function("document.getElementById('save-status').textContent==='Saved'")
         other.route('**/api/save',lambda route:route.abort())
         def unavailable(*args,**kwargs):raise ValueError('Synthetic annotation storage unavailable')
         workspace.project.save_many=unavailable
