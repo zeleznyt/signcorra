@@ -428,8 +428,8 @@ function togglePartial(number) {
   $('equivalent-0').value=state().matches['0'];syncSelectionFlags();changed();highlights();
 }
 function groupTitle(key) {
-  const group=catalog.reference_groups[key];
-  return group ? catalog.resources[group.resource].name+' · '+group.label : key;
+  const group=catalog.reference_groups?.[key];
+  return group ? (catalog.resources?.[group.resource]?.name || group.resource)+' · '+group.label : key;
 }
 function render() {
   playbackGeneration++;

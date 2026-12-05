@@ -368,6 +368,8 @@ def main():
                 remote_frame=page.frame_locator('#remote-frame')
                 expect(remote_frame.locator('#main')).to_be_visible()
                 expect(remote_frame.locator('#app-version')).to_contain_text('0.3.')
+                expect(remote_frame.locator('#groups video')).to_have_count(6)
+                expect(remote_frame.locator('#playback-status')).to_contain_text('All videos ready')
                 page.route('**/remote-api/*/api/state/*',lambda route:route.abort() if route.request.method=='POST' else route.continue_())
                 remote_frame.locator('#reviewer').fill('Remote synthetic reviewer')
                 remote_frame.locator('#speed').select_option('0.5')

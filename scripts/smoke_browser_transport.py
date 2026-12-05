@@ -50,7 +50,7 @@ def main():
                     for field,value in [('host','frontend.invalid'),('user','reviewer'),('endpoint','/shared/bridge/connection.json')]:page.locator('#remote-'+field).fill(value)
                     page.locator('#remote-transport').select_option(transport)
                     page.locator('#remote-connect').click()
-                    expect(page.frame_locator('#remote-frame').locator('#main')).to_be_visible()
+                    expect(page.frame_locator('#remote-frame').locator('#groups video')).to_have_count(6)
                     page.locator('#remote-disconnect').click()
                     expect(page.locator('#home')).to_be_visible()
                     row[transport]='pass'
@@ -65,7 +65,7 @@ def main():
                 expect(page.locator('#start')).to_have_text('Resume remote project')
                 expect(page.locator('#recent .current')).to_contain_text('Remote ·')
                 page.locator('#start').click()
-                expect(page.frame_locator('#remote-frame').locator('#main')).to_be_visible()
+                expect(page.frame_locator('#remote-frame').locator('#groups video')).to_have_count(6)
                 page.locator('#remote-disconnect').click()
                 expect(page.locator('#home')).to_be_visible()
                 row['welcome_remote_resume']='pass'
