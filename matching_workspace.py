@@ -1,15 +1,18 @@
-"""Adapt immutable expert assignments to the original matching page.
+"""Adapt frozen prepared projects to the original matching page.
 
-The original viewer keeps its source-left/reference-rows-right layout and media
-controls. Simple and Advanced write ReviewProject's identical pair records and
-single revision history. The adapter does not invent a second annotation file.
+Simple and Advanced share ReviewProject pair records and one revision history.
+The manifest purpose fixes scope: expert projects contain only assigned yellow
+relationships; matching projects contain every supplied candidate class/signer.
+The adapter never expands either scope or edits the original shared annotations.
 
 Original reference numbers stay fixed: unavailable baseline recordings occupy
-metadata-only slots and are never displayed/served/judged. Exact assigned pairs
-are the only writable scope. A grouped save validates all pairs before one atomic
-history/current revision; unchanged pairs retain attribution. Source notes and
-initial annotations are read-only context. This is an expert-assignment adapter,
-not permission to broaden a package into a new resource-matching project.
+metadata-only slots and are never displayed/served/judged. Group saves validate
+all pair/source edits before one atomic revision. Unchanged evidence retains its
+attribution. Source comments/issues are editable only for matching projects;
+expert baselines are read-only context. Explicit partial and unanswered references
+are separate records, even though both initially look yellow in expert review.
+Pending numbers keep an unreviewed relationship from becoming a false decision.
+Recovery includes pair comments, pending state and editable source comments/flags.
 """
 import copy
 import json

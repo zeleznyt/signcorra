@@ -11,6 +11,9 @@ Read module docstrings first: [`catalog.py`](../catalog.py) specifies input/cand
 | `merge.py` | Conservative semantic three-way planning; missing bases require explicit decisions |
 | `server.py` | Read-only media access, playback cache, HTTP ranges, validated durable decisions |
 | `viewer.js` / `viewer.html` | Review state, search, playback, status colors and browser-local reviewer preference |
+| `desktop.py` / `lifecycle.py` | Local launcher, native project picker, per-tab connections and graceful process shutdown |
+| `portable.py` / `matching_workspace.py` | Frozen expert or complete matching projects; one pair store for both views |
+| `browser_drafts.py` / `session.js` | Ordered disk checkpoints, explicit recovery and root-tab presence |
 | `remote.py` | Optional tunnel-only sshd + HTTP lifecycle, shared connection file |
 | `scripts/connect.*` | Client frontend authentication separate from service identity |
 | `scripts/export_decisions.py` | Reviewed evidence export; never automatic relabelling |

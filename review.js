@@ -1,7 +1,9 @@
 'use strict';
-/** Prepared expert assignments share one decision store across both views.
- * Simple displays one assigned pair. Advanced groups all assigned references for
- * the source; it cannot broaden assignment scope or restore excluded recordings.
+/** Prepared datasets share one decision store across both views.
+ * Simple displays one supplied pair. Advanced groups all supplied references for
+ * the source; it cannot broaden manifest scope or restore excluded recordings.
+ * Matching source comments are editable; expert initial context stays read-only.
+ * Root tabs own presence leases; frames own their own unsent checkpoints.
  * Edits capture their exact pair and reviewer. Serialized saves never replace
  * later local edits with older acknowledgements. Unsent edits stay journaled.
  * Save & exit flushes every comment, stops media and makes this page inert.

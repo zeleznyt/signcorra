@@ -480,7 +480,7 @@ def main():
     parser.add_argument('--idle-timeout',type=float,default=15,help='Grace seconds after the last tab closes')
     parser.add_argument('--startup-timeout',type=float,default=60,help='Seconds allowed for the first browser connection')
     args=parser.parse_args()
-    executable=Path(sys.executable).parent if getattr(sys,'frozen',False) else Path.cwd()
+    executable=Path(sys.executable).parent if getattr(sys,'frozen',False) else HERE
     project=args.project
     if not project:project=default_project(executable)
     state=args.state_dir or (project.resolve().parent if project else default_state_dir())

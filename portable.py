@@ -1,4 +1,4 @@
-"""Portable YES/NO review projects and strict expert-result validation.
+"""Portable prepared datasets, pair persistence and scoped result validation.
 
 A project assigns exact source/reference pairs. Media names are filesystem-safe
 hashes; original namespaced IDs and reference numbers never become filenames or
@@ -13,6 +13,12 @@ preferences/progress live separately. Expert output contains only permitted pair
 IDs, YES/NO decisions, comments and self-reported attribution. No credentials or
 machine paths are needed. A final export requires every assigned pair to have a
 YES/NO decision. Draft autosaves can contain pending pairs and are not final.
+
+Complete matching projects use build_matching: all visible candidate classes/
+signers, optional original evidence, editable source comments/issues, and a
+separate matching-results schema allowing partial evidence. Debug projections
+carry debug_only and cannot be expert-imported. Initial evidence participates in
+project identity; subsequent edits and view settings never rewrite that manifest.
 
 Normal shared-server annotations are never written by the package exporter.
 Returned results require a separate explicit, scoped preview/commit operation.
