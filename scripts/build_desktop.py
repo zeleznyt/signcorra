@@ -29,7 +29,8 @@ def main():
     output.mkdir(parents=True,exist_ok=True)
     sys.path.insert(0,str(ROOT))
     from service_bundle import bundle as service_bundle
-    service_zip=output/'remote-service.zip';service_zip.write_bytes(service_bundle(ROOT))
+    service_assets=output/'service-assets';service_assets.mkdir(parents=True,exist_ok=True)
+    service_zip=service_assets/'remote-service.zip';service_zip.write_bytes(service_bundle(ROOT))
     name='SignCorra'
     command=[sys.executable,'-m','PyInstaller','--noconfirm','--clean','--onedir','--name',name,
              '--contents-directory','app','--distpath',str(output),
