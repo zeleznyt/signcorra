@@ -37,6 +37,7 @@ from portable import ReviewProject, atomic, now, validate_manifest
 from matching_workspace import PreparedMatching
 from lifecycle import DesktopHTTPServer,BrowserLifetime,Stopping
 from browser_drafts import BrowserDrafts
+from progress_import import ProgressImport
 
 HERE = Path(__file__).resolve().parent
 
@@ -331,7 +332,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self.allowed_host() or self.headers.get('Origin')!='http://'+self.headers.get('Host','') or self.headers.get('Content-Type')!='application/json':
                 return self.json({'error':'Use the local app window'},403)
             length=int(self.headers.get('Content-Length','0'))
-            maximum=20_000_000 if '/api/recovery/' in urlsplit(self.path).path else 2_000_000
+            maximum=24_000_000 if any(part in urlsplit(self.path).path for part in ('/api/recovery/','/api/progress-import/')) else 2_000_000
             if not 0<length<=maximum:
                 raise ValueError('Invalid request size')
             value=json.loads(self.rfile.read(length))
@@ -383,6 +384,13 @@ class Handler(BaseHTTPRequestHandler):
                     if route=='/api/settings':return self.json(adapter.settings(value))
                     if route=='/api/view-settings':return self.json(project.view_settings(value))
                     raise ValueError('Unsupported action for a prepared expert assignment')
+            if path in ('/api/progress-import/preview','/api/progress-import/commit'):
+                with w.lock:
+                    project=w.require_project()
+                    if value.get('project_id')!=project.manifest['project_id']:raise ValueError('The active project changed')
+                    importer=ProgressImport(project)
+                    result=importer.preview(value) if path.endswith('/preview') else importer.commit(value)
+                    return self.json(result,409 if result.get('stale_preview') else 200)
             if path=='/api/open':
                 location=value.get('path')
                 if not location and w.dialogs:

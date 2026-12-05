@@ -267,10 +267,11 @@ comments, original attribution, source context, reference IDs/numbers, review
 revision and resume preferences are preserved. An expert Partial match also stays
 unfinished until YES/NO. A complete review exports the usual final-results schema.
 
-A progress export is a saved-data snapshot for inspection/sharing, **not a final
-expert result or an automatic restore**. Final expert import rejects it. Resume
-from the original project folder; use Advanced batch backups/Recover drafts for
-the supported preview-and-restore workflow. Keep the project until final import is
+A progress export is a saved-data snapshot, **not a final expert result or an
+automatic restore**. The desktop Import progress action previews it for explicit
+restoration into the same prepared project. Final coordinator expert import still
+rejects unfinished files. Resume from the original project folder or restore via
+Import progress; Advanced batch backups/Recover drafts remain available. Keep the project until final import is
 confirmed. Failed saves remain a separate unsent-work problem; preserve/recover
 those drafts before exporting rather than assuming an export includes them.
 
@@ -278,3 +279,40 @@ Tools expansion is remembered per project in `project/view-settings.json`, separ
 from annotation revisions. It survives mode/project switches, runtime updates and
 loopback-port changes when reopening that project. Source review/issues stays
 visible in matching projects; expert assignments keep their restricted scope.
+
+## Restore exported progress or results
+
+Use **Import progress** in either desktop mode and select an exported JSON. Current
+edits must save before preview. The immutable project/catalog and exact comparison
+IDs/number mapping must match; this does not create a project from arbitrary data.
+Completed results for that same project are also supported.
+
+The preview compares saved and imported decisions/comments and editable source
+context. Different nonempty evidence requires an explicit choice: **Keep saved**,
+**Use imported**, or **Defer**. Blank imported entries default to keeping saved
+answers. Choosing imported explicitly can clear a saved answer. Unchanged rows
+keep their attribution. Source context remains read-only in expert assignments;
+matching-project source notes/manual issues can be restored. Original imported
+reviewer/time are retained; the restoring actor is recorded separately. Clearing
+an originally blank source context records the clearing actor when no original
+source author exists. Local annotator/view preferences are never replaced.
+
+All selected changes validate before one revision is saved. If saved work changes
+after preview, refresh the preview before applying. Original upload bytes and
+resolution evidence remain in `project/progress-imports/`; deferred rows stay
+unchanged and can be revisited by selecting the same file. Successful token retries
+are idempotent. A crash before recording completion requires a fresh preview,
+which compares evidence again rather than replaying blindly. This is separate
+from the coordinator's registered-assignment adjudication import into a study.
+
+**Left/Right arrows** move to the previous/next comparison in Simple, or source
+in Advanced. They do not navigate while typing, selecting form values, seeking a
+video, using modifier keys, or reviewing an import/recovery dialog. Navigation
+preserves pending edits using the same workflow as the on-screen buttons.
+Tools and Batch progress expansion are both saved per project. Last-opened dates
+appear on the right of project entries in the browser's local date/time format.
+
+Software-test expert pilots can carry `debug_only: true`. They retain expert-mode
+scope and exports but are explicitly refused by the production adjudication
+importer, even if mistakenly registered. Use a properly frozen/registered final
+assignment for research decisions.

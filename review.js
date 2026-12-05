@@ -287,7 +287,7 @@ async function showHome(){
 function paintRecentProjects(){
   $('recent').replaceChildren();
     [...(home.projects || home.recent)].sort((a,b)=>(b.opened_at || '').localeCompare(a.opened_at || '') || a.title.localeCompare(b.title)).forEach(project=>{
-      const button=document.createElement('button'),title=document.createElement('strong'),path=document.createElement('small'),date=document.createElement('small');
+      const button=document.createElement('button'),title=document.createElement('strong'),path=document.createElement('small'),date=document.createElement('small');date.className='recent-date';path.className='recent-path';
       button.className='recent';const selected=project.path===home.last_project;button.classList.toggle('current',selected);button.setAttribute('aria-current',selected?'true':'false');title.textContent=(selected?'Current · ':'')+project.title;path.textContent=project.path;
       const stamp=new Date(project.opened_at);date.textContent=project.opened_at && !Number.isNaN(stamp.getTime())?'Last opened: '+stamp.toLocaleString():'Not opened yet';button.append(title,date,path);
       button.onclick=()=>openProject(project.path);$('recent').append(button);
@@ -423,3 +423,62 @@ window.addEventListener('pagehide',()=>{
   session?.leave();
 });
 window.addEventListener('pageshow',()=>{if(!closed)session?.start();});
+
+// Use plain arrows only in the review workspace; typing, media seeking, native
+// form selection, modifiers, key repeats and import dialogs keep their own keys.
+window.addEventListener('keydown',event=>{
+  if(!['ArrowLeft','ArrowRight'].includes(event.key) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat)return;
+  if(event.target?.closest?.('input,textarea,select,video,[contenteditable],[role="textbox"],[role="slider"],dialog'))return;
+  if(closed || closing || opening || recovering || !data || !$('home').hidden || document.querySelector?.('dialog[open]'))return;
+  event.preventDefault();const direction=event.key==='ArrowLeft'?-1:1;
+  if(frameActive)$('matching-frame').contentWindow.postMessage({type:'signcorra:navigate',direction,project_id:data.manifest.project_id},location.origin);
+  else navigateNeighbor(direction);
+});
+
+let progressImportPlan=null,progressImportBusy=false;
+const progressDialog=$('progress-import-dialog');
+function importMessage(text,error=false){$('progress-import-message').textContent=text;$('progress-import-message').classList.toggle('error',error);}
+function showProgressPlan(plan){
+  progressImportPlan=plan;$('progress-import-rows').replaceChildren();
+  const changed=plan.rows.filter(row=>row.action!=='same');
+  $('progress-import-summary').textContent=changed.length+' differences · '+plan.rows.filter(row=>row.action==='conflict').length+' conflicts · saved revision '+plan.target_revision;
+  for(const row of changed){
+    const section=document.createElement('section'),title=document.createElement('h3'),columns=document.createElement('div');
+    title.textContent=row.label;columns.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:1rem';section.style.cssText='border-top:1px solid #bdcdd3;padding:.7rem 0';
+    for(const [caption,record] of [['Saved',row.saved],['Imported',row.incoming]]){
+      const block=document.createElement('div'),heading=document.createElement('strong'),text=document.createElement('p');heading.textContent=caption;
+      text.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;background:#eef2f3;padding:.6rem';
+      text.textContent=(row.kind==='pair'?decisionText(record.decision):'Source comments / issues')+'\n'+(record.comment || '(no comment)')+(row.kind==='source'?'\nIssues: '+(record.flags || []).join(', '):'')+'\nAnnotator: '+(record.reviewer || '(not recorded)')+'\nTime: '+(record.reviewed_at || record.updated_at || '(not recorded)');block.append(heading,text);columns.append(block);
+    }
+    const label=document.createElement('label'),select=document.createElement('select');label.textContent='Resolution ';select.dataset.progressKey=row.key;select.className='progress-resolution';
+    for(const [value,text] of [['','Choose a resolution'],['saved','Keep saved'],['incoming','Use imported'],['defer','Defer']]){const option=document.createElement('option');option.value=value;option.textContent=text;select.append(option);}
+    select.value=row.action==='restore'?'incoming':row.action==='keep'?'saved':'';label.append(select);section.append(title,columns,label);$('progress-import-rows').append(section);
+  }
+  $('apply-progress-import').disabled=false;$('refresh-progress-preview').disabled=false;importMessage(changed.length?'Review the differences, then apply your choices.':'The imported evidence is already saved.');
+}
+async function previewProgress(body){
+  if(progressImportBusy)return;progressImportBusy=true;if(body.progress_text!==undefined)progressImportPlan=null;$('apply-progress-import').disabled=true;$('refresh-progress-preview').disabled=true;
+  if(!progressDialog.open)progressDialog.showModal();importMessage('Saving current work and preparing the preview…');
+  try{await flush();const plan=await api('/api/progress-import/preview',{...body,project_id:data.manifest.project_id,reviewer:$('reviewer').value.trim()});showProgressPlan(plan);}
+  catch(error){importMessage(error.message,true);}
+  finally{progressImportBusy=false;}
+}
+$('import-progress').onclick=()=>{if(closed || progressImportBusy)return;if(!$('reviewer').value.trim()){tell('Enter your annotator name before importing.',true);$('reviewer').focus();return;}$('progress-file').click();};
+$('progress-file').onchange=async()=>{
+  const file=$('progress-file').files?.[0];if(!file)return;
+  try{if(file.size>20000000)throw Error('Choose an export JSON smaller than 20 MB');await previewProgress({progress_text:await file.text()});}
+  catch(error){tell(error.message,true);}finally{$('progress-file').value='';}
+};
+$('cancel-progress-import').onclick=()=>progressDialog.close();
+$('refresh-progress-preview').onclick=()=>{if(progressImportPlan)previewProgress({upload_sha256:progressImportPlan.upload_sha256});};
+$('apply-progress-import').onclick=async()=>{
+  if(progressImportBusy || !progressImportPlan)return;
+  progressImportBusy=true;$('apply-progress-import').disabled=true;
+  try{
+    const resolutions={};document.querySelectorAll('.progress-resolution').forEach(select=>{if(!select.value)throw Error('Choose Keep saved, Use imported or Defer for every conflict.');resolutions[select.dataset.progressKey]=select.value;});
+    const result=await api('/api/progress-import/commit',{project_id:data.manifest.project_id,token:progressImportPlan.token,resolutions,reviewer:$('reviewer').value.trim()});
+    detachMatching();data=await api('/api/project');position=preferences().position;render();progressDialog.close();
+    tell('Progress imported.'+(result.deferred?.length?' Deferred rows are unchanged; the upload is preserved.':''));$('save-status').textContent=result.deferred?.length?'Imported · some rows deferred':'Progress imported';
+  }catch(error){importMessage(error.message+' Refresh the preview if saved work changed.',true);}
+  finally{progressImportBusy=false;$('apply-progress-import').disabled=false;}
+};

@@ -51,12 +51,15 @@ window.SIGNCORRA_WORKSPACE={
     tools.id='desktop-tools';summary.textContent='Tools · search / progress / backups';
     tools.append(summary,document.querySelector('header'),$('overall-progress'),document.querySelector('.batch-overview'));
     document.body.insertBefore(tools,document.body.firstChild);
-    tools.open=!!catalog.view_preferences?.tools_open;
-    tools.ontoggle=()=>{
-      const settings={tools_open:tools.open};
-      viewSaves=viewSaves.then(()=>api('/api/view-settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(settings)})).catch(error=>tell('Tools preference was not saved: '+error.message,true));
+    const overview=document.querySelector('.batch-overview');
+    const remember=(panel,key)=>{
+      panel.open=!!catalog.view_preferences?.[key];
+      panel.ontoggle=()=>{
+        const settings={[key]:panel.open};
+        viewSaves=viewSaves.then(()=>api('/api/view-settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(settings)})).catch(error=>tell('Panel preference was not saved: '+error.message,true));
+      };
     };
-    document.querySelector('.batch-overview').open=false;
+    remember(tools,'tools_open');remember(overview,'batch_progress_open');
     const sourceComments=document.createElement('section'),caption=document.createElement('h2');
     sourceComments.id='source-comments';caption.textContent='Comments · source';
     const flags=document.createElement('p');flags.id='initial-flags';
@@ -78,7 +81,9 @@ window.SIGNCORRA_WORKSPACE={
   }
 };
 window.addEventListener('message',async event=>{
-  if(event.source!==parent || event.origin!==location.origin || event.data?.type!=='signcorra:flush')return;
+  if(event.source!==parent || event.origin!==location.origin || event.data?.project_id!==window.SIGNCORRA_WORKSPACE.id)return;
+  if(event.data.type==='signcorra:navigate'){if(!restoreContext && [-1,1].includes(event.data.direction))$(event.data.direction<0?'previous':'next').click();return;}
+  if(event.data.type!=='signcorra:flush')return;
   const message=event.data;
   if(message.project_id!==window.SIGNCORRA_WORKSPACE.id)return;
   try{

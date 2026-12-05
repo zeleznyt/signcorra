@@ -143,9 +143,10 @@ class PortableTests(unittest.TestCase):
     def test_drawer_state_survives_reopen_without_annotation_revisions(self):
         self.build();project=ReviewProject(self.output/'project/project.json')
         self.assertEqual(project.view_settings(),{})
-        project.view_settings({'tools_open':True})
+        project.view_settings({'tools_open':True,'batch_progress_open':True})
         reopened=ReviewProject(project.path)
         self.assertTrue(reopened.view_settings()['tools_open'])
+        self.assertTrue(reopened.view_settings()['batch_progress_open'])
         self.assertEqual(project.progress['revision'],0)
         self.assertFalse(project.progress_path.exists())
         for settings in ({'tools_open':'false'},{'password':'secret'}):

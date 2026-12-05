@@ -37,3 +37,7 @@ active shared deployment until an explicit, safe deployment switch.
 Desktop validation also covers real browser tab close/refresh, multiple tabs,
 short-grace reopening, native process exit/relaunch, and disk-backed unsent draft
 recovery after a changed loopback port. See `scripts/smoke_lifetime.py`.
+
+`scripts/smoke_expert_roundtrip.py` tests the coordinator → native expert →
+partial export/restore → final expert return/import chain on both native targets.
+Only synthetic media and decisions are used in automated public checks.

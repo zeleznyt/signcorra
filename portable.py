@@ -123,7 +123,7 @@ def validate_manifest(manifest):
     return manifest
 
 
-def build_review(catalog, payloads, media_provider, output, *, title='Expert review', other_issues='error', allow_incomplete=False):
+def build_review(catalog, payloads, media_provider, output, *, title='Expert review', other_issues='error', allow_incomplete=False, debug_only=False):
     """Build from frozen caller-supplied snapshots; media_provider returns MP4s.
 
     This is also used with synthetic fixtures. It refuses to decide silently
@@ -190,7 +190,7 @@ def build_review(catalog, payloads, media_provider, output, *, title='Expert rev
     if not pairs:
         raise ValueError('No reviewed yellow reference selections to export')
     manifest={'schema':SCHEMA,'title':title,'created_at':now(),'catalog_sha256':next(iter(catalog_hashes)),
-              'purpose':'expert','pairs':pairs,'baselines':baselines,'separate_issues':separate,'default_mode':'simple'}
+              'purpose':'expert','debug_only':bool(debug_only),'pairs':pairs,'baselines':baselines,'separate_issues':separate,'default_mode':'simple'}
     return _write_bundle(manifest,wanted,media_provider,output)
 
 
@@ -379,10 +379,13 @@ class ReviewProject:
             allowed={'no_match','partial_group','multiple_labels','uncertain','unusable','other'}
             if not isinstance(comment,str) or len(comment)>10000:raise ValueError('Invalid source comment')
             if not isinstance(flags,list) or any(flag not in allowed for flag in flags):raise ValueError('Invalid source flags')
-            if comment!=previous['comment'] or sorted(set(flags))!=sorted(previous['flags']):
+            manual=lambda values:set(values)-{'no_match','partial_group','multiple_labels'}
+            if comment!=previous['comment'] or manual(flags)!=manual(previous['flags']):
                 author=request.get('source_reviewer',proposed['preferences']['reviewer'])
                 if not isinstance(author,str) or not author.strip() or len(author)>200:raise ValueError('Enter your annotator name')
-                proposed.setdefault('sources',{})[source]={'comment':comment,'flags':sorted(set(flags)),'reviewer':author.strip(),'updated_at':now()}
+                stamp=request.get('source_updated_at')
+                if stamp is not None and (not isinstance(stamp,str) or not stamp or len(stamp)>100):raise ValueError('Invalid source timestamp')
+                proposed.setdefault('sources',{})[source]={'comment':comment,'flags':sorted(manual(flags)),'reviewer':author.strip(),'updated_at':request['source_updated_at'] if 'source_updated_at' in request else now()}
         return proposed
 
     def source_state(self,source,progress=None):
@@ -455,7 +458,7 @@ class ReviewProject:
             path=self.path.parent/'view-settings.json'
             value=json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
             if settings is not None:
-                if not isinstance(settings,dict) or set(settings)-{'tools_open'} or any(type(v) is not bool for v in settings.values()):
+                if not isinstance(settings,dict) or set(settings)-{'tools_open','batch_progress_open'} or any(type(v) is not bool for v in settings.values()):
                     raise ValueError('Invalid project view settings')
                 value.update(settings);atomic(path,value)
             return value
@@ -471,7 +474,7 @@ class ReviewProject:
         """
         with self.lock:
             value = {'schema': MATCHING_RESULT_SCHEMA if self.manifest.get('purpose')=='matching' else RESULT_SCHEMA, 'project_id': self.manifest['project_id'],
-                     'catalog_sha256': self.manifest['catalog_sha256'], 'final': True,
+                     'catalog_sha256': self.manifest['catalog_sha256'], 'final': True, 'debug_only':self.manifest.get('debug_only',False),
                      'exported_at': now(), 'reviews': copy.deepcopy(self.progress['reviews'])}
             if self.manifest.get('purpose')=='matching':
                 value['sources']={source:self.source_state(source) for source in self.manifest['baselines']}

@@ -79,6 +79,19 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(self.request('/matching-api/other/api/view-settings',{'tools_open':False})[0].status,400)
         self.assertTrue(self.workspace.project.view_settings()['tools_open'])
 
+    def test_progress_import_http_scope_preview_and_commit(self):
+        self.login();identity=self.manifest['project_id'];draft=self.workspace.project.results(allow_incomplete=True)
+        pair=self.manifest['pairs'][0]['id']
+        self.request('/api/save',{'revision':0,'pair':pair,'decision':'yes','comment':'Saved','pair_reviewer':'Expert'})
+        request={'project_id':identity,'progress_text':json.dumps(draft),'reviewer':'Coordinator'}
+        self.assertEqual(self.request('/api/progress-import/preview',dict(request,project_id='other'))[0].status,400)
+        response,raw=self.request('/api/progress-import/preview',request)
+        self.assertEqual(response.status,200);plan=json.loads(raw)
+        self.assertEqual(self.workspace.project.progress['revision'],1)
+        response,raw=self.request('/api/progress-import/commit',{'project_id':identity,'token':plan['token'],'resolutions':{'pair:'+pair:'incoming'},'reviewer':'Coordinator'})
+        self.assertEqual(response.status,200)
+        self.assertIsNone(self.workspace.project.progress['reviews'][pair]['decision'])
+
     def test_recent_projects_and_independent_preferences(self):
         self.login()
         self.request('/api/save',{'revision':0,'preferences':{'reviewer':'Expert A','mode':'advanced','position':1,'speed':.5}})

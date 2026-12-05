@@ -80,6 +80,7 @@ def preview(app, request):
         raise ValueError('This expert package was not registered by this project')
     manifest = validate_manifest(json.loads(path.read_text(encoding='utf-8')))
     if manifest.get('purpose','expert')!='expert':raise ValueError('This is a matching-project export, not an expert assignment')
+    if manifest.get('debug_only'):raise ValueError('Debug pilot results cannot be imported as production adjudication')
     validate_results(manifest, value)
     if manifest['catalog_sha256'] != app.catalog_hash:
         raise ValueError('Expert package belongs to another catalog')

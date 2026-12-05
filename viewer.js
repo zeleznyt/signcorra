@@ -904,3 +904,9 @@ window.addEventListener('pagehide',()=>{
   window.SIGNCORRA_WORKSPACE.leave();
   save().catch(()=>{});
 });
+
+window.addEventListener('keydown',event=>{
+  if(!['ArrowLeft','ArrowRight'].includes(event.key) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat || !catalog || !items?.length || restoreContext)return;
+  if(event.target?.closest?.('input,textarea,select,video,[contenteditable],[role="textbox"],[role="slider"]'))return;
+  event.preventDefault();$(event.key==='ArrowLeft'?'previous':'next').click();
+});

@@ -31,6 +31,17 @@ class ExpertImportTests(unittest.TestCase):
     def preview(self):
         return expert_import.preview(self.app, {'results_text':self.text,'reviewer':'Coordinator'})
 
+    def test_debug_expert_pilot_cannot_enter_production_adjudication(self):
+        output=self.fixture.root/'debug-expert'
+        manifest=build_review(self.app.catalog,[self.before],lambda kind,cid:self.fixture.root/'source/example.mp4',output,debug_only=True)
+        project=ReviewProject(output/'project/project.json')
+        for identity in project.pairs:project.save({'revision':project.progress['revision'],'pair':identity,'decision':'yes','pair_reviewer':'Pilot expert'})
+        server.atomic_json(self.app.state_dir/'expert_packages'/manifest['project_id']/'project.json',manifest)
+        before=(self.app.state_dir/'0001.json').read_bytes()
+        with self.assertRaisesRegex(ValueError,'Debug pilot'):
+            expert_import.preview(self.app,{'results_text':json.dumps(project.results()),'reviewer':'Coordinator'})
+        self.assertEqual((self.app.state_dir/'0001.json').read_bytes(),before)
+
     def test_scoped_preview_commit_attribution_and_idempotence(self):
         original = (self.app.state_dir/'0001.json').read_bytes()
         plan = self.preview()
