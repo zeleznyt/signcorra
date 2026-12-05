@@ -171,3 +171,4 @@ A runtime upgrade does not require replacing project metadata or videos. Keep a
 backup of the existing project and replace only the executable/app runtime, or
 open the old project folder from a separately extracted new runtime after closing
 the old app. Do not copy a fresh demo project's metadata over real saved work.
+\nAn ordinary relaunch selects the last opened project, including a different\nsupplied folder chosen earlier. Double-clicking an already running launcher\nreopens that workspace rather than forcing its bundled default project.\n

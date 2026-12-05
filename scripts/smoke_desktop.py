@@ -59,7 +59,34 @@ def main():
             assert prefs['reviewer']=='Synthetic expert' and prefs['mode']=='advanced' and prefs['speed']==.5
             assert data['progress']['reviews'][pair]['decision']=='yes'
             call('/api/shutdown',{});process.wait(timeout=15);assert process.returncode==0
-            print('PASS: native executable startup, local HTTP, YES/comment, final export and persisted resume')
+            second_project=root/'Second project'
+            second_manifest=build_review(catalog,[payload],lambda kind,cid:media,second_project,title='Second synthetic project')
+            process=subprocess.Popen(command,stdout=log,stderr=log)
+            for _ in range(120):
+                if process.poll() is not None:raise RuntimeError('Built app failed before project-switch test')
+                if runtime.exists():break
+                time.sleep(.25)
+            info=json.loads(runtime.read_text());base='http://127.0.0.1:'+str(info['port'])
+            call('/api/open',{'path':str(second_project)})
+            call('/api/save',{'revision':0,'preferences':{'reviewer':'Second expert','mode':'simple','speed':.75}})
+            call('/api/shutdown',{});process.wait(timeout=15);assert process.returncode==0
+            resume=[str(args.executable.resolve()),'--state-dir',str(state),'--no-browser']
+            if os.name!='nt':resume+=['--headless']
+            process=subprocess.Popen(resume,stdout=log,stderr=log)
+            for _ in range(120):
+                if process.poll() is not None:raise RuntimeError('Built app failed to restore last project')
+                if runtime.exists():break
+                time.sleep(.25)
+            info=json.loads(runtime.read_text());base='http://127.0.0.1:'+str(info['port'])
+            data=json.loads(call('/api/project'))
+            assert data['manifest']['project_id']==second_manifest['project_id']
+            assert data['progress']['preferences']['reviewer']=='Second expert'
+            assert data['progress']['preferences']['speed']==.75
+            # Repeated ordinary launch keeps the active project, not the bundle default.
+            assert subprocess.run(resume,stdout=log,stderr=log,timeout=15).returncode==0
+            assert json.loads(call('/api/project'))['manifest']['project_id']==second_manifest['project_id']
+            call('/api/shutdown',{});process.wait(timeout=15);assert process.returncode==0
+            print('PASS: native startup, export/resume, remembered last project and repeated-launch safety')
         finally:
             if process.poll() is None:process.terminate();process.wait(timeout=10)
             log.close()

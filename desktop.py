@@ -351,11 +351,17 @@ def reopen_running(state, project=None, no_browser=False):
         headers={'X-SignCorra-Token':token}
         request=urllib.request.Request(base+'/api/home',headers=headers)
         with urllib.request.urlopen(request,timeout=2) as response:
-            if not isinstance(json.load(response).get('recent'),list):
+            existing=json.load(response)
+            if not isinstance(existing,dict) or not isinstance(existing.get('recent'),list):
                 return False
     except (OSError,ValueError,KeyError,TypeError):
         return False
     if project:
+        target=Path(project).resolve()
+        if target.is_dir():target=target/'project.json' if (target/'project.json').is_file() else target/'project/project.json'
+        previous=existing.get('last_project')
+        if previous and target!=Path(previous).resolve():
+            raise RuntimeError('A SignCorra workspace is running. Use Projects in its browser to switch after saving.')
         headers.update({'Content-Type':'application/json','Origin':base})
         request=urllib.request.Request(base+'/api/open',json.dumps({'path':str(project)}).encode('utf-8'),headers)
         with urllib.request.urlopen(request,timeout=10) as response:
@@ -379,7 +385,7 @@ def main():
     if not project and (executable/'project/project.json').is_file():
         project=executable/'project/project.json'
     state=args.state_dir or (project.resolve().parent if project else default_state_dir())
-    if reopen_running(state,project,args.no_browser):
+    if reopen_running(state,args.project,args.no_browser):
         return
     root=None
     dialogs=None
@@ -393,7 +399,11 @@ def main():
             raise SystemExit('Native dialogs unavailable. Run with --headless or use a packaged desktop build: '+str(error))
     state.mkdir(parents=True,exist_ok=True)
     workspace=Workspace(state,dialogs)
-    if project:
+    # A packaged project is the initial suggestion, not a command to discard
+    # the last selected project on every launch. Explicit --project still wins.
+    if not args.project and workspace.client.data.get('last_project'):
+        project=Path(workspace.client.data['last_project'])
+    if project and (args.project or project.is_file()):
         workspace.open(project)
     service=create_service(workspace)
     runtime=state/'runtime.json'
