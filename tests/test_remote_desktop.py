@@ -21,6 +21,19 @@ class RemoteDesktopTests(unittest.TestCase):
             with self.assertRaises(ValueError):validate(dict(profile,**extra))
         with self.assertRaises(ValueError):metadata({'host':'compute.invalid','service_user':'owner','http_port':8787,'ssh_port':True,'host_key_fingerprint':'SHA256:AAA'})
 
+    def test_status_publish_retries_transient_windows_read_lock(self):
+        from unittest.mock import patch
+        import os
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'status.json';original=os.replace;attempts=[]
+            def replace(source,target):
+                attempts.append(1)
+                if len(attempts)==1:raise PermissionError('Synthetic transient reader')
+                return original(source,target)
+            with patch('remote_worker.os.replace',replace):atomic(path,{'phase':'connected'})
+            self.assertEqual(json.loads(path.read_text()),{'phase':'connected'})
+            self.assertEqual(len(attempts),2)
+
     def test_selection_does_not_change_opened_dates_or_order(self):
         with tempfile.TemporaryDirectory() as tmp:
             state=ClientState(Path(tmp)/'client.json')

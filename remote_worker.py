@@ -24,7 +24,12 @@ def atomic(path,value):
     path=Path(path);temporary=path.with_name(path.name+'.tmp-'+str(os.getpid()))
     fd=os.open(str(temporary),os.O_CREAT|os.O_TRUNC|os.O_WRONLY,0o600)
     with os.fdopen(fd,'w',encoding='utf-8') as stream:json.dump(value,stream)
-    os.replace(temporary,path)
+    # Windows/WSL readers can briefly deny rename while opening the old file.
+    for attempt in range(50):
+        try:os.replace(temporary,path);break
+        except PermissionError:
+            if attempt==49:raise
+            time.sleep(.02)
 
 
 def validate(profile):
