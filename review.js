@@ -542,7 +542,7 @@ async function pollRemote(){
     const status=await api('/api/remote/status');if(request!==remoteGeneration)return;$('remote-message').textContent=status.message || status.phase;
     if(status.phase==='connected' && !remoteActive && !remoteAttaching){
       remoteAttaching=true;
-      await api('/api/remote/opened',{id:status.profile_id});remoteAttaching=false;if(request!==remoteGeneration)return;
+      remoteAttaching=false;if(request!==remoteGeneration)return;
       remoteActive=true;clearMedia();detachMatching();$('home').hidden=true;$('review').hidden=true;$('session-controls').hidden=true;$('home-button').hidden=true;
       $('remote-panel').hidden=false;$('remote-title').textContent=status.name || status.host || $('remote-host').value;$('save-status').textContent='SSH connected';
       remoteSessionId=status.session_id;
@@ -589,3 +589,10 @@ async function disconnectRemote(){
 }
 $('remote-cancel').onclick=()=>disconnectRemote().catch(error=>tell(error.message,true));
 $('remote-disconnect').onclick=()=>disconnectRemote().catch(error=>tell(error.message,true));
+
+// An SSH-ready endpoint is not yet a successfully opened catalog. Timestamp the
+// personal remote entry only after the locally served view finishes loading it.
+window.addEventListener('message',event=>{
+  if(!remoteActive || event.origin!==location.origin || event.source!==$('remote-frame').contentWindow || event.data?.type!=='signcorra:remote-ready' || event.data.session!==remoteSessionId)return;
+  api('/api/remote/opened',{id:remoteProfileId}).catch(error=>{$('remote-workspace-message').textContent='Workspace loaded, but its last-opened date could not be saved: '+error.message;});
+});

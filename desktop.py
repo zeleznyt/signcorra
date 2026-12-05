@@ -359,7 +359,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self.allowed_host() or self.headers.get('Origin')!='http://'+self.headers.get('Host','') or self.headers.get('Content-Type')!='application/json':
                 return self.json({'error':'Use the local app window'},403)
             length=int(self.headers.get('Content-Length','0'))
-            maximum=24_000_000 if any(part in urlsplit(self.path).path for part in ('/api/recovery/','/api/progress-import/')) else 2_000_000
+            maximum=24_000_000 if any(part in urlsplit(self.path).path for part in ('/api/recovery/','/api/expert/','/api/progress-import/')) else 2_000_000
             if not 0<length<=maximum:
                 raise ValueError('Invalid request size')
             value=json.loads(self.rfile.read(length))
