@@ -212,7 +212,7 @@ function render(){
     $('source-comment').textContent=context;$('source-comment').hidden=false;
     $('source-editor').value=source.comment || '';$('source-editor').hidden=true;
     $('source-flags').textContent=flags.length?'· '+flags.map(flag=>({uncertain:'uncertain',partial_group:'some signers match',multiple_labels:'several labels',unusable:'unusable',no_match:'no match',other:'other issue'}[flag] || flag)).join(', '):'';
-    $('context').hidden=!context && !flags.length;
+    $('context').hidden=!context;
     $('context').open=!!(source.comment || flags.length);
     $('comment-block').open=!!review().comment;
     $('comment-indicator').textContent=review().comment?'· added':'';
