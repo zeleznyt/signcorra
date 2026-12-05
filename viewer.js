@@ -119,11 +119,14 @@ const FLAG_LABELS = {multiple_labels:'Several Reference labels match',uncertain:
   unusable:'Video unusable',other:'Other issue (describe in notes)'};
 // The active annotator belongs to this browser, not to a batch's last editor.
 // Never infer the current user's identity from shared annotation files.
+function transportURL(path){return (window.SIGNCORRA_WORKSPACE || window.SIGNCORRA_TRANSPORT)?.url(path) || path;}
+function personalNamespace(){return typeof window!=='undefined'?(window.SIGNCORRA_WORKSPACE?.id || window.SIGNCORRA_TRANSPORT?.profile || ''):'';}
+function recoveryCatalogKey(){return catalog.catalog_sha256+(window.SIGNCORRA_TRANSPORT?'-remote-'+window.SIGNCORRA_TRANSPORT.profile:'');}
 function loadReviewerPreference() {
-  try{return localStorage.getItem(typeof window!=='undefined' && window.SIGNCORRA_WORKSPACE?'signcorra-active-reviewer-'+window.SIGNCORRA_WORKSPACE.id:'signcorra-active-reviewer') || '';}catch(_){return '';}
+  try{return localStorage.getItem(personalNamespace()?'signcorra-active-reviewer-'+personalNamespace():'signcorra-active-reviewer') || '';}catch(_){return '';}
 }
 function persistReviewerPreference(name) {
-  try{localStorage.setItem(typeof window!=='undefined' && window.SIGNCORRA_WORKSPACE?'signcorra-active-reviewer-'+window.SIGNCORRA_WORKSPACE.id:'signcorra-active-reviewer',name);}catch(_){/* In-memory identity still survives batch navigation. */}
+  try{localStorage.setItem(personalNamespace()?'signcorra-active-reviewer-'+personalNamespace():'signcorra-active-reviewer',name);}catch(_){/* In-memory identity still survives batch navigation. */}
 }
 let catalog, batch, items, states = {}, reviewer = loadReviewerPreference(), revision = 0, current = 0, active = 0;
 const batchProgress = {};
@@ -152,14 +155,14 @@ window.addEventListener('pointerdown',event=>{
 },true);
 async function api(path, options) {
   if(window.SIGNCORRA_WORKSPACE && options?.body && new Blob([options.body]).size<60000)options={...options,keepalive:true};
-  const response = await fetch(window.SIGNCORRA_WORKSPACE?window.SIGNCORRA_WORKSPACE.url(path):path, options), value = await response.json();
+  const response = await fetch(transportURL(path), options), value = await response.json();
   if (!response.ok) { const error = Error(value.kind==='preview_stale'?value.error:response.status===409?conflictMessage():(value.error || response.statusText)); error.conflict=response.status===409;error.status=response.status;error.kind=value.kind; throw error; }
   return value;
 }
 function item() { return items[current]; }
 function state() {const value=states[item().clip_id] ||= {};value.matches ||= {};value.flags ||= [];value.notes ??= '';value.reviewed ??= false;value.reviewed_at ??= null;return value;}
 function clone(value){return JSON.parse(JSON.stringify(value));}
-function checkpointKey(){return 'signcorra-pending-'+catalog.catalog_sha256+'-'+workId+'-'+batch;}
+function checkpointKey(){return 'signcorra-pending-'+recoveryCatalogKey()+'-'+workId+'-'+batch;}
 function pendingBackup(onlyBlocked=false) {
   const ids=Object.keys(dirtyClips).filter(id=>!onlyBlocked || blockedClips.has(id));
   return {schema:'signcorra-pending-backup-v3',catalog_sha256:catalog.catalog_sha256,batch,revision,reviewer,
@@ -174,6 +177,7 @@ function writeCheckpoint() {
       const identity=window.SIGNCORRA_WORKSPACE.checkpoint(pending);
       if(pending)Object.assign(pending,identity);
     }
+    window.SIGNCORRA_TRANSPORT?.checkpoint(pending,checkpointKey());
     if(pending)localStorage.setItem(checkpointKey(),JSON.stringify(pending));
     else localStorage.removeItem(checkpointKey());
     return true;
@@ -276,7 +280,7 @@ function applyPlaybackSpeed(node) {
   node.defaultPlaybackRate=rate;node.playbackRate=rate;
 }
 function video(kind, clip) {
-  const node=document.createElement('video'); node.src=window.SIGNCORRA_WORKSPACE?window.SIGNCORRA_WORKSPACE.url('/media/'+kind+'/'+encodeURIComponent(clip)):'/media/'+kind+'/'+encodeURIComponent(clip);
+  const node=document.createElement('video'); node.src=transportURL('/media/'+kind+'/'+encodeURIComponent(clip));
   node.preload='auto'; node.muted=true; node.controls=true; node.playsInline=true; node.loop=$('loop').checked;
   applyPlaybackSpeed(node);
   node.addEventListener('loadedmetadata',()=>applyPlaybackSpeed(node));
@@ -511,6 +515,7 @@ function render() {
   });
   navigation();highlights();
   preloadPageVideos();updatePlaybackToggle();
+  window.SIGNCORRA_TRANSPORT?.remember();
   if(window.SIGNCORRA_WORKSPACE)window.SIGNCORRA_WORKSPACE.layout();
 }
 async function loadBatch(name,clipId=null,discardResolved=false) {
@@ -569,8 +574,8 @@ function localRecoveries() {
       const key=localStorage.key(i);
       if(!key)continue;
       const legacyPrefix='SignCorra-v2-'+catalog.catalog_sha256+'-';
-      const legacy=key.startsWith(legacyPrefix);
-      if(!(legacy || key.startsWith('signcorra-pending-'+catalog.catalog_sha256) || key.startsWith('signcorra-restore-'+catalog.catalog_sha256)))continue;
+      const legacy=!window.SIGNCORRA_TRANSPORT && key.startsWith(legacyPrefix);
+      if(!(legacy || key.startsWith('signcorra-pending-'+recoveryCatalogKey()) || key.startsWith('signcorra-restore-'+recoveryCatalogKey())))continue;
       const value=JSON.parse(localStorage.getItem(key));
       if(legacy){value.batch=key.slice(legacyPrefix.length);value.schema='SignCorra-pending-browser-backup-v2';value.legacy_snapshot=true;if(!catalog.batches[value.batch])continue;}
       if(value?.catalog_sha256===catalog.catalog_sha256)found.push({key,value});
@@ -673,7 +678,7 @@ async function startPreview(source,origin={kind:'upload'}) {
     if(previous && ((previous.server_snapshot && JSON.stringify(previous.server_snapshot)!==JSON.stringify(row.server)) || (previous.incoming_snapshot && JSON.stringify(previous.incoming_snapshot)!==JSON.stringify(row.incoming))))choices[row.clip_id].choice='';
     choices[row.clip_id].server_snapshot=clone(row.server);choices[row.clip_id].incoming_snapshot=clone(row.incoming);
   });
-  restoreContext={preview,source,origin,choices,localVersions:sourceVersions,draftKey:'signcorra-restore-'+catalog.catalog_sha256+'-'+pageId+'-'+preview.token,edited:false};
+  restoreContext={preview,source,origin,choices,localVersions:sourceVersions,draftKey:'signcorra-restore-'+recoveryCatalogKey()+'-'+pageId+'-'+preview.token,edited:false};
   renderRecoveryPreview();
 }
 function renderRecoveryPreview() {
@@ -743,7 +748,7 @@ async function applyRecovery() {
       else updateBatchProgress(ctx.preview.batch,result.states);
     }else await loadBatch(ctx.preview.batch,result.restored_clips?.[0],true);
     if(!deferred.size){
-      try{if(ctx.origin.journalKey)localStorage.removeItem(ctx.origin.journalKey);localStorage.removeItem(ctx.draftKey);}catch(_){}
+      try{if(ctx.origin.journalKey){localStorage.removeItem(ctx.origin.journalKey);await window.SIGNCORRA_TRANSPORT?.removed(ctx.origin.journalKey);}localStorage.removeItem(ctx.draftKey);}catch(_){}
     }
     ctx.edited=false;
     $('recovery-title').textContent='Recovery applied';
@@ -905,8 +910,14 @@ window.addEventListener('beforeunload',event=>{if(Object.keys(dirtyClips).length
     target=settings.manifest.pairs[catalog.preferences.position]?.source;
     initial=Object.keys(catalog.batches).find(name=>catalog.batches[name].some(clip=>clip.clip_id===target)) || initial;
   }
+  if(window.SIGNCORRA_TRANSPORT){
+    const prefs=await window.SIGNCORRA_TRANSPORT.restore();
+    if(prefs.batch && catalog.batches[prefs.batch])initial=prefs.batch;
+    if(prefs.source && catalog.batches[initial].some(clip=>clip.clip_id===prefs.source))target=prefs.source;
+  }
   await loadBatch(initial,target);loadBatchProgress();refreshRecoveryCount();
   if(window.SIGNCORRA_WORKSPACE)window.SIGNCORRA_WORKSPACE.ready();
+  window.SIGNCORRA_TRANSPORT?.ready();
 }catch(error){tell(error.message,true);}})();
 
 window.addEventListener('pagehide',()=>{

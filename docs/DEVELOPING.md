@@ -194,3 +194,28 @@ a matching window/origin/nonce receipt confirms leaving. Generation checks rejec
 late readiness responses from a previous connection. Lost connections leave the
 loaded page intact for backup. A worker heartbeat limits orphan lifetime; none
 of these actions stop the shared scheduler job or the remote annotation server.
+
+
+## Local remote-view transport
+
+`remote_gateway.py` forwards only whitelisted catalog/state/recovery/expert JSON
+and ID-based media routes to the SSH manager's pinned loopback endpoint. It never
+proxies remote HTML, scripts, cookies or arbitrary URLs. The local capability and
+Origin checks wrap every route; forwarded mutations get the tunnel's own Origin.
+Range, status409 and bounded streaming survive the gateway. `remote-view.js`
+provides a transport to the local viewer without declaring a prepared assignment;
+original catalog IDs, reference order and shared matching semantics stay intact.
+
+`remote_client.py` stores per-profile personal preferences and redundant pending
+snapshots with sequence tombstones. Local writes stay available when SSH fails;
+old-session writes are refused after reconnect. The local view hydrates only
+same-catalog/profile pending snapshots into explicit recovery. A successful
+preview/commit clears the exact unchanged local record, not another tab's edits.
+Disconnect uses an exact-origin/frame/session/request flush handshake.
+
+`data_service.py` removes static/UI routes while retaining tested storage/cache
+validation and locking. `remote.py --data-only` starts it with the restricted SSH
+bridge. `service_bundle.py` follows explicit local Python imports and includes
+generic docs/templates plus file hashes, never private files. Native CI embeds
+that ZIP; source runs create it on demand. Existing compatible servers may supply
+only APIs during transition, so deploying desktop UI needs no remote restart.

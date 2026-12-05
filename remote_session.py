@@ -70,7 +70,7 @@ class RemoteSessions:
         with self.lock:
             if not self.current:return {'phase':'closed','message':'No remote connection'}
             value=json.loads((self.current/'status.json').read_text(encoding='utf-8'))
-            value.update(profile_id=self.profile['id'],name=self.profile.get('name',''),host=self.profile['host'])
+            value.update(session_id=self.current.name,profile_id=self.profile['id'],name=self.profile.get('name',''),host=self.profile['host'])
             if self.process.poll() is not None and value['phase'] not in ('failed','closed'):return dict(value,phase='failed',message='SSH console closed. Preserve any unsent backup, then disconnect and reconnect.')
             if value['phase']=='connected':
                 # Particularly important for WSL localhost forwarding: readiness
@@ -83,6 +83,18 @@ class RemoteSessions:
                     return {'phase':'forwarding','message':'SSH connected; waiting for local browser-side forwarding. Check WSL networking if this persists.'}
                 value['url']='http://127.0.0.1:'+str(self.port)+'/'
             return value
+
+    def profile_for(self,session):
+        with self.lock:
+            if not self.current or session!=self.current.name:raise ValueError('This remote session ended. Reconnect from Projects; stale tabs cannot write to a new session.')
+            return self.profile['id']
+
+    def target(self,session):
+        with self.lock:
+            if not self.current or session!=self.current.name:raise ValueError('This remote session ended. Reconnect from Projects; stale tabs cannot write to a new session.')
+            status=json.loads((self.current/'status.json').read_text(encoding='utf-8'))
+            if self.process.poll() is not None or status.get('phase')!='connected':raise ValueError('SSH connection is not ready. Preserve unsaved work and reconnect.')
+            return {'port':self.port,'profile':self.profile['id']}
 
     def stop(self):
         with self.lock:

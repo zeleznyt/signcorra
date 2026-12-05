@@ -3,7 +3,7 @@
 // browser handlers with fake storage/API/DOM; never read real annotation files.
 async function reviewerIdentityTests() {
   const source=typeof require==='function' ? require('fs').readFileSync(__dirname+'/../viewer.js','utf8') : VIEWER_SOURCE;
-  const helpers=source.slice(source.indexOf('function loadReviewerPreference()'),source.indexOf('let catalog, batch, items'));
+  const helpers=source.slice(source.indexOf('function personalNamespace()'),source.indexOf('let catalog, batch, items'));
   const loader=source.slice(source.indexOf('async function loadBatch('),source.indexOf("$('batch').onchange="));
   const input=source.split('\n').find(line=>line.startsWith("$('reviewer').oninput="));
   const marker=source.slice(source.indexOf("$('mark').onclick="),source.indexOf("$('retry').onclick="));

@@ -27,14 +27,18 @@ def main():
     p.add_argument('--output',type=Path,required=True)
     args=p.parse_args();output=args.output.resolve()
     output.mkdir(parents=True,exist_ok=True)
+    sys.path.insert(0,str(ROOT))
+    from service_bundle import bundle as service_bundle
+    service_zip=output/'remote-service.zip';service_zip.write_bytes(service_bundle(ROOT))
     name='SignCorra'
     command=[sys.executable,'-m','PyInstaller','--noconfirm','--clean','--onedir','--name',name,
              '--contents-directory','app','--distpath',str(output),
              '--workpath',str(output/'build'),'--specpath',str(output/'spec'),
              '--hidden-import','tkinter.filedialog','--hidden-import','tkinter.messagebox']
     if os.name=='nt':command+=['--windowed','--icon',str(ROOT/'docs/linked_teal_video_frames.png')]
-    for filename in ['review.html','remote-closed.html','review.js','viewer.html','viewer.js','workspace-bridge.js','session.js','VERSION']:
+    for filename in ['review.html','remote-closed.html','remote-setup.html','remote-view.js','review.js','viewer.html','viewer.js','workspace-bridge.js','session.js','VERSION']:
         command+=['--add-data',str(ROOT/filename)+':.']
+    command+=['--add-data',str(service_zip)+':.','--add-data',str(ROOT/'docs/REMOTE_SETUP.md')+':docs']
     command+=['--add-data',str(ROOT/'docs/linked_teal_video_frames.png')+':docs',str(ROOT/'desktop.py')]
     subprocess.run(command,cwd=ROOT,check=True)
     bundle=output/name

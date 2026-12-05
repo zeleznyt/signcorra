@@ -19,7 +19,7 @@ const tabId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
 const session=window.SignCorraSession?new window.SignCorraSession(tabId):null;
 const checkpoints=window.SignCorraDrafts?new window.SignCorraDrafts('simple-'+tabId,'simple'):null;
 let recovering=false;
-let remoteTimer=null,remoteActive=false,remoteProfileId='',remoteGeneration=0,remoteAttaching=false;
+let remoteTimer=null,remoteActive=false,remoteProfileId='',remoteGeneration=0,remoteAttaching=false,remoteSessionId='';
 function tell(message,error=false){
   if(closed)return;
   $('status').textContent=message;
@@ -353,8 +353,8 @@ async function exitWorkspace(){
   closing=true;disableInputs(true);
   try{
     if(remoteActive && !await leaveRemoteFrame())throw Error('Remote workspace is still open; save its pending work before exiting.');
-    await flush();if(remoteTimer){clearInterval(remoteTimer);remoteTimer=null;}session?.stop();const result=await api('/api/close-tab',{tab:tabId});
-    detachMatching();clearMedia();$('home').hidden=true;$('review').hidden=true;$('closed').hidden=false;
+    await flush();if(remoteActive)$('remote-frame').src='about:blank';if(remoteTimer){clearInterval(remoteTimer);remoteTimer=null;}session?.stop();const result=await api('/api/close-tab',{tab:tabId});
+    $('remote-panel').hidden=true;detachMatching();clearMedia();$('home').hidden=true;$('review').hidden=true;$('closed').hidden=false;
     tell(result.other_tabs?'This tab is closed. SignCorra remains open in other tabs.':remoteActive?'The connection view is closed. The shared server remains running.':'All work saved. SignCorra has stopped. You can close this browser tab.');
     closed=true;
   }catch(error){
@@ -545,7 +545,8 @@ async function pollRemote(){
       await api('/api/remote/opened',{id:status.profile_id});remoteAttaching=false;if(request!==remoteGeneration)return;
       remoteActive=true;clearMedia();detachMatching();$('home').hidden=true;$('review').hidden=true;$('session-controls').hidden=true;$('home-button').hidden=true;
       $('remote-panel').hidden=false;$('remote-title').textContent=status.name || status.host || $('remote-host').value;$('save-status').textContent='SSH connected';
-      $('remote-frame').src=status.url;$('active-project').textContent=$('remote-title').textContent;$('active-project').hidden=false;
+      remoteSessionId=status.session_id;
+      $('remote-frame').src='/remote-workspace/'+encodeURIComponent(remoteSessionId)+'/?session='+encodeURIComponent(remoteSessionId)+'&profile='+encodeURIComponent(status.profile_id);$('active-project').textContent=$('remote-title').textContent;$('active-project').hidden=false;
     }
     if(['closed','failed'].includes(status.phase)){
       clearInterval(remoteTimer);remoteTimer=null;$('remote-connect').disabled=false;$('remote-cancel').hidden=false;
@@ -566,23 +567,24 @@ $('remote-connect').onclick=async()=>{
 };
 async function leaveRemoteFrame(){
   if(!remoteActive)return true;
-  // Navigate first, while SSH is still alive. The remote frame's own
-  // beforeunload warning can cancel leaving when it has unsaved annotations.
+  // The local view flushes through its pinned data session before disconnect.
   return new Promise(resolve=>{
-    const frame=$('remote-frame'),nonce=crypto.randomUUID();let timer;
+    const frame=$('remote-frame'),request=crypto.randomUUID();let timer;
     const done=value=>{clearTimeout(timer);window.removeEventListener('message',received);resolve(value);};
     const received=event=>{
-      if(event.origin===location.origin && event.source===frame.contentWindow && event.data?.type==='signcorra:remote-left' && event.data.nonce===nonce)done(true);
+      if(event.origin!==location.origin || event.source!==frame.contentWindow || event.data?.type!=='signcorra:remote-flushed' || event.data.session!==remoteSessionId || event.data.request!==request)return;
+      if(event.data.error){$('remote-workspace-message').textContent=event.data.error;done(false);}else done(true);
     };
-    window.addEventListener('message',received);timer=setTimeout(()=>done(false),3000);
-    frame.src='/remote-closed?nonce='+encodeURIComponent(nonce);
+    window.addEventListener('message',received);timer=setTimeout(()=>done(false),15000);
+    frame.contentWindow.postMessage({type:'signcorra:remote-flush',session:remoteSessionId,request},location.origin);
   });
 }
+
 async function disconnectRemote(){
   if(!await leaveRemoteFrame()){$('remote-workspace-message').textContent='Leaving was cancelled or has not finished. Your SSH connection remains open.';return;}
   remoteGeneration++;
   if(remoteTimer){clearInterval(remoteTimer);remoteTimer=null;}
-  await api('/api/remote/disconnect',{});$('remote-panel').hidden=true;remoteActive=false;
+  $('remote-frame').src='about:blank';await api('/api/remote/disconnect',{});$('remote-panel').hidden=true;remoteActive=false;remoteSessionId='';
   $('remote-connect').disabled=false;$('remote-cancel').hidden=true;await showHome();
 }
 $('remote-cancel').onclick=()=>disconnectRemote().catch(error=>tell(error.message,true));

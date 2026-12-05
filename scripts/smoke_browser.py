@@ -23,23 +23,37 @@ ROOT=Path(__file__).resolve().parents[1]
 
 
 class FakeRemote:
-    """Browser lifecycle fixture only: real separate-origin HTTP, no SSH auth."""
+    """Real JSON/video persistence fixture; fake SSH manager, no remote UI."""
     def __init__(self):
-        from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
-        class Handler(BaseHTTPRequestHandler):
+        from http.server import ThreadingHTTPServer
+        sys.path.insert(0,str(ROOT/'tests'))
+        from test_server import ReviewTests
+        from data_service import DataHandler
+        self.fixture=ReviewTests('test_saved_unicode_names_and_comments_are_utf8');self.fixture.setUp()
+        fixture=self.fixture;requests=[];self.requests=requests
+        fixture.app.video=lambda kind,clip:ROOT/'tests/fixtures/playback.mp4'
+        class Handler(DataHandler):
             def do_GET(self):
-                raw=(b'{"ready":true}' if self.path=='/readyz' else b'<h1>Remote test workspace</h1><input id="remote-note"><script>onbeforeunload=e=>{if(document.getElementById("remote-note").value){e.preventDefault();e.returnValue="unsaved"}}</script>')
-                self.send_response(200);self.send_header('Content-Length',str(len(raw)));self.end_headers();self.wfile.write(raw)
+                requests.append(('GET',self.path))
+                if self.path=='/api/catalog':return self.json_response(dict(fixture.app.catalog,app_version='0.2.1',catalog_sha256=fixture.app.catalog_hash,capabilities=['clip-merge-v1','backup-restore-v1']))
+                super().do_GET()
+            def do_POST(self):requests.append(('POST',self.path));super().do_POST()
             def log_message(self,*args):pass
-        self.server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
+        self.server=ThreadingHTTPServer(('127.0.0.1',0),Handler);self.server.app=fixture.app
         self.thread=threading.Thread(target=self.server.serve_forever,daemon=True);self.thread.start()
-        self.phase='closed';self.stops=0;self.closed=False;self.profile={}
-    def start(self,profile):self.profile=profile;self.phase='connected';return self.status()
-    def status(self):return {'phase':self.phase,'url':'http://127.0.0.1:'+str(self.server.server_port)+'/','message':self.phase,'name':'Synthetic remote','host':'frontend.invalid','profile_id':self.profile.get('id','')}
+        self.phase='closed';self.stops=0;self.closed=False;self.profile={};self.serial=0
+    def start(self,profile):self.profile=profile;self.phase='connected';self.serial+=1;return self.status()
+    def status(self):return {'phase':self.phase,'session_id':'fixture-'+str(self.serial),'url':'http://127.0.0.1:'+str(self.server.server_port)+'/','message':self.phase,'name':'Synthetic remote','host':'frontend.invalid','profile_id':self.profile.get('id','')}
+    def profile_for(self,session):
+        if session!='fixture-'+str(self.serial):raise ValueError('Remote session ended')
+        return self.profile['id']
+    def target(self,session):
+        if self.phase!='connected' or session!='fixture-'+str(self.serial):raise ValueError('Remote session ended')
+        return {'port':self.server.server_port,'profile':self.profile['id']}
     def stop(self):self.stops+=1;self.phase='closed';return self.status()
     def close(self):
         if self.closed:return
-        self.closed=True;self.server.shutdown();self.thread.join();self.server.server_close()
+        self.closed=True;self.server.shutdown();self.thread.join();self.server.server_close();self.fixture.tearDown()
 
 
 def check_tab_lifetime(root,playwright,output):
@@ -345,29 +359,28 @@ def main():
                 expect(frame.locator('#clips button.active')).to_contain_text('2')
 
                 page.locator('#home-button').click()
-                page.locator('#connection-settings summary').click()
+                page.locator('#connection-settings > summary').click()
                 page.locator('#remote-name').fill('Synthetic remote')
                 page.locator('#remote-host').fill('frontend.invalid')
                 page.locator('#remote-user').fill('reviewer')
                 page.locator('#remote-endpoint').fill('/shared/bridge/connection.json')
                 page.locator('#remote-connect').click()
                 remote_frame=page.frame_locator('#remote-frame')
-                expect(remote_frame.locator('h1')).to_have_text('Remote test workspace')
-                remote_frame.locator('#remote-note').click();remote_frame.locator('#remote-note').fill('Unsaved remote note')
-                page.once('dialog',lambda dialog:dialog.dismiss())
+                expect(remote_frame.locator('#main')).to_be_visible()
+                expect(remote_frame.locator('#app-version')).to_contain_text('0.3.')
+                page.route('**/remote-api/*/api/state/*',lambda route:route.abort() if route.request.method=='POST' else route.continue_())
+                remote_frame.locator('#notes').fill('Unsent remote annotation')
+                expect(remote_frame.locator('#save-indicator')).to_contain_text('UNSAVED')
                 page.locator('#remote-disconnect').click()
                 expect(page.locator('#remote-workspace-message')).to_contain_text('cancelled')
                 assert workspace.remote.stops==0
-                page.evaluate("window.remoteMessages=[];window.addEventListener('message',e=>remoteMessages.push({origin:e.origin,data:e.data,source:e.source===document.getElementById('remote-frame').contentWindow}))")
-                page.once('dialog',lambda dialog:dialog.accept())
+                page.unroute('**/remote-api/*/api/state/*')
+                remote_frame.locator('#retry').click()
+                expect(remote_frame.locator('#save-indicator')).to_contain_text('Saved')
                 page.locator('#remote-disconnect').click()
-                try:expect(page.locator('#home')).to_be_visible()
-                except Exception:
-                    diagnostics=page.evaluate("()=>({remoteActive,remoteGeneration,opening,closing,recovering,blocked,message:document.getElementById('remote-workspace-message').textContent,status:document.getElementById('status').textContent,frame:document.getElementById('remote-frame').src})")
-                    diagnostics.update(stops=workspace.remote.stops,errors=errors,urls=[frame.url for frame in page.frames],messages=page.evaluate('remoteMessages'),bodies=[f.locator('body').inner_text() for f in page.frames if '/remote-closed' in f.url])
-                    (args.output/'remote-diagnostics.json').write_text(json.dumps(diagnostics,indent=2))
-                    print(json.dumps(diagnostics));raise
+                expect(page.locator('#home')).to_be_visible()
                 assert workspace.remote.stops==1
+                assert not any(path in ('/','/viewer.js','/remote-view.js') for method,path in workspace.remote.requests)
                 expect(page.locator('#remote-saved')).to_contain_text('Synthetic remote')
                 page.locator('#recent .recent').filter(has_text='Synthetic review one').click()
                 page.locator('#start').click()

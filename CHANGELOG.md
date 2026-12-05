@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0-beta.10 — local interface, remote data
+
+- Serve remote matching UI from the desktop and stream only pinned JSON/video
+  routes through SSH; preserve shared save validation/history/conflict handling.
+- Store per-connection personal settings and redundant unsent drafts locally;
+  flush before disconnect and protect reconnects from stale-session writes.
+- Add in-app remote setup instructions and a hashed, source-only data-service ZIP
+  with generic manual/PBS/Slurm guides. Existing compatible servers need no restart
+  for the local UI; switching their job to data-only mode is a separate rollout.
+
+
 ## 0.3.0-beta.9 — resumable remote projects
 
 - List saved remote deployments beside local projects on the welcome screen.

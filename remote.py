@@ -50,7 +50,7 @@ def prepare_private_directory(private):
         raise ValueError('private_dir must be owned by service user with mode 0700; use a per-user private_dir, not a directory owned by a different account')
 
 
-def start(config_path):
+def start(config_path, data_only=False):
     config_path = Path(config_path).resolve()
     raw = json.loads(config_path.read_text())
     config = load_config(config_path)
@@ -78,7 +78,7 @@ def start(config_path):
             print('SignCorra is already running for this shared project. Do not start another job; use the local connector with ' + str(endpoint), flush=True)
             return
         prepare_private_directory(private)
-        subprocess.run([sys.executable, str(Path(__file__).with_name('server.py')), '--config', str(config_path), '--check'], check=True)
+        subprocess.run([sys.executable, str(Path(__file__).with_name('data_service.py' if data_only else 'server.py')), '--config', str(config_path), '--check'], check=True)
         host_key = private / 'ssh_host_ed25519_key'
         if not host_key.exists():
             subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', str(host_key)], check=True)
@@ -114,7 +114,7 @@ def start(config_path):
         subprocess.run(command[:1] + ['-t'] + command[3:], check=True)
         try:
             processes.append(subprocess.Popen(command))
-            processes.append(subprocess.Popen([sys.executable, '-u', str(Path(__file__).with_name('server.py')), '--config', str(config_path)]))
+            processes.append(subprocess.Popen([sys.executable, '-u', str(Path(__file__).with_name('data_service.py' if data_only else 'server.py')), '--config', str(config_path)]))
             for _ in range(120):
                 if any(p.poll() is not None for p in processes):
                     raise RuntimeError('HTTP or private SSH exited during startup')
@@ -148,8 +148,9 @@ def start(config_path):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', required=True)
+    parser.add_argument('--data-only', action='store_true', help='Serve JSON/videos without a remote web interface')
     args = parser.parse_args()
     try:
-        start(args.config)
+        start(args.config, args.data_only)
     except KeyboardInterrupt:
         pass

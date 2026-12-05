@@ -1,0 +1,22 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SignCorra · Remote setup</title>
+<style>body{font:17px system-ui,sans-serif;color:#18333c;background:#eef2f3;margin:0}main{max-width:950px;margin:2rem auto;background:white;padding:2rem;border-radius:12px}h1{color:#163e4e}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eef2f3;padding:1rem;border-radius:6px}a{color:#126275}li{margin:.8rem 0}button{font:inherit;cursor:pointer}small{color:#526a74}</style>
+<main><h1>Remote data, local interface</h1><p>SignCorra runs the interface on your computer. A shared remote service supplies videos and catalog JSON and safely saves annotation JSON, revision history and backups. You do not need to copy the whole dataset locally.</p>
+<h2>A deployment already exists</h2><ol><li>Start its shared job with the launch command supplied by your deployment coordinator. If it is running already, use it; only one shared job is needed.</li><li>On the welcome screen enter your frontend host, own username and the full <strong>remote Linux path</strong> to the generated <code>connection.json</code>. Choose native OpenSSH or your existing WSL setup.</li><li>Connect and complete SSH prompts in the console. The desktop uses only the service's data APIs, including when connecting to an older full server. A desktop UI update does not require restarting a compatible service.</li></ol>
+<h2>Set up a new deployment</h2><p>Keep the main SignCorra tab open while downloading the service bundle.</p><p><a href="/api/remote/setup-bundle" download="SignCorra-remote-service.zip">Download SignCorra-remote-service.zip</a> · <a href="/remote-setup-guide" target="_blank">Full configuration and deployment guide</a></p>
+<ol><li>Transfer and extract the source-only bundle in a writable remote work directory. Replace the uppercase placeholders with your own paths and account.</li></ol>
+<pre>scp SignCorra-remote-service.zip USER@FRONTEND:/REMOTE/WORK/
+ssh USER@FRONTEND
+cd /REMOTE/WORK
+python3 -m zipfile -e SignCorra-remote-service.zip .</pre>
+<ol start="2"><li>Use an existing Python 3.10+ environment. Prepare the resource registry, frozen catalog and private config using the guides in the ZIP. Keep original media read-only and use separate writable cache/annotation folders. Existing FFmpeg/ffprobe are needed if videos require playback conversion.</li><li>Add reviewers' authorized <em>public</em> keys. Private keys and passwords stay with their owners. Each service owner has a separate private host-key directory.</li><li>On a host or allocated node permitted by your site, start the bridge and data service:</li></ol>
+<pre>python3 /REMOTE/WORK/SignCorra-remote-service/remote.py --config /REMOTE/PROJECT/config.json --data-only</pre>
+<p>For a scheduler, adapt <code>serve.pbs</code> or <code>serve.slurm</code> from the ZIP to your site's resources, environment and policy. Set these in the job environment, then submit using your normal site command:</p>
+<pre>export SIGNCORRA_APP=/REMOTE/WORK/SignCorra-remote-service
+export SIGNCORRA_CONFIG=/REMOTE/PROJECT/config.json
+# PBS example:
+qsub /REMOTE/WORK/SignCorra-remote-service/serve.pbs
+# Slurm example instead:
+sbatch /REMOTE/WORK/SignCorra-remote-service/serve.slurm</pre>
+<p>The app does not submit jobs or install software. Once the service is ready it generates <code>bridge/connection.json</code>; enter that remote path in the desktop app. A job that has expired needs to be started again.</p>
+<h2>Upgrade an existing remote job</h2><p>No change is required to try the local interface against a compatible existing server. To switch the remote job itself to data-only mode, first save/back up pending work and agree on a restart time. Start the new bundle with the same private configuration, catalog, cache and annotation paths. Do not replace saved annotation files. The full guide explains this cutover.</p>
+<h2>Resume and collaboration</h2><p>Shared saved annotations stay on remote storage. Personal reviewer, position and playback settings and redundant unsent drafts are stored locally. Recover drafts previews pending work; it never silently accepts it. Concurrent conflicting edits require explicit resolution. Closing the desktop stops only your tunnel, not the shared job or your colleague's connection.</p><p><small>This guide is generic: your site supplies hostnames, permissions, scheduler settings and the connection-file path.</small></p></main></html>

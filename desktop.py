@@ -39,6 +39,8 @@ from lifecycle import DesktopHTTPServer,BrowserLifetime,Stopping
 from browser_drafts import BrowserDrafts
 from progress_import import ProgressImport
 from remote_session import RemoteSessions
+from remote_client import RemoteClient
+from remote_gateway import forward as forward_remote
 
 HERE = Path(__file__).resolve().parent
 
@@ -91,6 +93,7 @@ class Workspace:
         self.dialogs = dialogs
         self.server = None
         self.remote=RemoteSessions(self.state_dir)
+        self.remote_client=RemoteClient(self.state_dir)
 
     def open(self, path):
         with self.lock:
@@ -269,6 +272,25 @@ class Handler(BaseHTTPRequestHandler):
             if not self.authorized():
                 return self.json({'error':'Open this workspace using SignCorra.exe or the launcher'},403)
             w=self.server.workspace
+            if path=='/api/remote/setup-bundle':
+                archive=HERE/'remote-service.zip'
+                raw=archive.read_bytes() if archive.is_file() else __import__('service_bundle').bundle(HERE)
+                self.send_response(200);self.send_header('Content-Type','application/zip');self.send_header('Content-Disposition','attachment; filename="SignCorra-remote-service.zip"');self.send_header('Content-Length',str(len(raw)));self.end_headers();self.wfile.write(raw);return
+            if path.startswith('/remote-workspace/'):
+                session=path.split('/')[2];w.remote.target(session)
+                raw=(HERE/'viewer.html').read_text(encoding='utf-8').replace('<script src="/viewer.js">','<script src="/remote-view.js"></script><script src="/viewer.js">').encode('utf-8')
+                self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(raw)));self.end_headers();self.wfile.write(raw);return
+            if path=='/remote-setup-guide':return self.file(HERE/'docs/REMOTE_SETUP.md','text/plain; charset=utf-8')
+            if path=='/remote-setup':return self.file(HERE/'remote-setup.html','text/html; charset=utf-8')
+            if path=='/remote-view.js':return self.file(HERE/'remote-view.js','text/javascript; charset=utf-8')
+            if path.startswith('/remote-api/'):
+                _,_,session,*parts=path.split('/')
+                return forward_remote(self,session,'/'+'/'.join(parts))
+            if path.startswith('/remote-client/'):
+                _,_,session,*parts=path.split('/');profile=w.remote.profile_for(session);route='/'+ '/'.join(parts)
+                if route=='/preferences':return self.json(w.remote_client.preferences(profile))
+                if route=='/drafts':return self.json(w.remote_client.drafts(profile))
+                raise ValueError('Unknown local remote-project request')
             if path=='/api/presence':
                 query=parse_qs(urlsplit(self.path).query)
                 key=self.server.lifetime.attach(query.get('tab',[''])[0],query.get('lease',[''])[0])
@@ -351,6 +373,15 @@ class Handler(BaseHTTPRequestHandler):
             if not self.authorized():
                 return self.json({'error':'Open the app using its launcher'},403)
             w=self.server.workspace
+            if path.startswith('/remote-api/'):
+                _,_,session,*parts=path.split('/')
+                return forward_remote(self,session,'/'+'/'.join(parts),json.dumps(value).encode('utf-8'))
+            if path.startswith('/remote-client/'):
+                _,_,session,*parts=path.split('/');profile=w.remote.profile_for(session);route='/'+ '/'.join(parts)
+                if route=='/preferences':return self.json(w.remote_client.preferences(profile,value))
+                if route=='/checkpoint':return self.json(w.remote_client.checkpoint(profile,value))
+                if route=='/clear-draft':return self.json(w.remote_client.clear(profile,value))
+                raise ValueError('Unknown local remote-project mutation')
             if path=='/api/resume':
                 self.server.lifetime.reserve_launch()
                 return self.json({'ready':True})
@@ -456,6 +487,7 @@ def create_service(workspace, port=0, *, auto_close=False, grace=15, startup=60)
     service.lifetime=BrowserLifetime(enabled=auto_close,grace=grace,startup=startup)
     service.workspace=workspace
     service.token=secrets.token_urlsafe(32)
+    service.asset_root=HERE
     service.cookie_name='SignCorra_'+str(service.server_port)
     workspace.server=service
     return service

@@ -351,8 +351,9 @@ and authorized client key.
 Choose Connect, then complete password, passphrase and fingerprint prompts in the
 visible SSH console. Frontend password authentication may be available; the
 private service hop requires your authorized key/agent. The app verifies HTTP
-readiness before showing the remote workspace. The remote UI is supplied by the
-running server; its version/features can differ from the local desktop preview.
+readiness before showing the remote workspace. The interface is supplied by the local desktop; only JSON and video ranges pass
+through the tunnel. Older compatible servers may still have a web interface,
+but the desktop does not load it.
 Existing shared-server saves, review attribution and conflict handling stay there.
 This does not copy the dataset to your PC or mount remote folders in Explorer.
 
@@ -385,3 +386,23 @@ and does not automatically authenticate. Current remote entries represent one
 deployment/connection each, not projects discovered by browsing a cluster. The
 remote server still supplies its own interface and restores its own annotator and
 position settings; local Simple/Advanced settings are not applied to that server.
+
+
+## Local interface with remote storage
+
+The connection settings include **Setup guide · what to run remotely**, a separate
+in-app instruction page and a **Download remote service ZIP** link. See also
+[remote setup](REMOTE_SETUP.md). No shell command, job submission or software
+installation happens automatically. A compatible existing full server can be
+used during transition; all UI assets still come from the desktop. Switching the
+remote job itself to the source-only data service is a separate scheduled cutover
+with the same catalog/annotation paths, not a required UI upgrade step.
+
+The desktop pins each data route to the current SSH session. Reconnect invalidates
+old-session URLs so stale tabs cannot write to another deployment. Video responses
+stream with byte ranges; an entire dataset is not copied. JSON status codes and
+conflict previews are preserved. Accepted decisions/history live remotely, while
+personal preferences and redundant sequence-guarded pending copies live in the
+local private app state. Recover drafts uses explicit preview/resolution; these
+local copies are never accepted automatically. Save/Disconnect flushes the view
+before stopping the tunnel; a failed save keeps the workspace available.
