@@ -51,8 +51,13 @@ window.SIGNCORRA_TRANSPORT={
 window.addEventListener('message',async event=>{
   const transport=window.SIGNCORRA_TRANSPORT,message=event.data;
   if(event.origin!==location.origin || event.source!==parent || message?.type!=='signcorra:remote-flush' || message.session!==transport.id)return;
+  let saveError=null;
+  try{clearTimeout(timer);await save();}catch(error){saveError=error;}
   try{
-    clearTimeout(timer);await save();await remoteCheckpointChain;transport.remember();await remotePrefsChain;
+    // Even when the remote write fails, finish local recovery/preferences before
+    // reporting that Disconnect was refused. A quick reload must retain them.
+    await remoteCheckpointChain;transport.remember();await remotePrefsChain;
+    if(saveError)throw saveError;
     if(Object.keys(dirtyClips).length || restoreContext?.edited)throw Error('Remote work is not saved. Preserve a batch backup and resolve pending edits before leaving.');
     parent.postMessage({type:'signcorra:remote-flushed',session:transport.id,request:message.request},location.origin);
   }catch(error){parent.postMessage({type:'signcorra:remote-flushed',session:transport.id,request:message.request,error:error.message},location.origin);}

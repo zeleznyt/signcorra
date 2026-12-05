@@ -374,7 +374,7 @@ def main():
                 remote_frame.locator('#notes').fill('Unsent remote annotation')
                 expect(remote_frame.locator('#save-indicator')).to_contain_text('UNSAVED')
                 page.locator('#remote-disconnect').click()
-                expect(page.locator('#remote-workspace-message')).to_contain_text('cancelled')
+                expect(page.locator('#remote-workspace-message')).to_contain_text('Workspace remains open')
                 assert workspace.remote.stops==0
                 profile=workspace.remote.profile['id']
                 assert workspace.remote_client.drafts(profile)
