@@ -19,6 +19,7 @@ from collections import defaultdict
 from portable import pair_id, atomic, sha, now
 from server import numbers
 from expert_import import _raw_upload
+from browser_drafts import BrowserDrafts
 
 
 class PreparedMatching:
@@ -55,7 +56,7 @@ class PreparedMatching:
                 references.append(record)
             batches[first['batch']].append({'clip_id':source,'translation_raw':first['source_labels'],
                 'assigned_label':None,'candidate_labels':candidates,'review_reference_order':references})
-        return {'schema':'signcorra-catalog-v1','title':p.manifest['title'],'review_mode':'expert',
+        return {'schema':'signcorra-catalog-v1','title':p.manifest['title'],'review_mode':p.manifest.get('purpose','expert'),'desktop_project':True,
                 'sampling':'all','batches':dict(batches),'reference_bank':dict(bank),'reference_groups':groups,
                 'resources':resources,'catalog_sha256':p.manifest['project_id'],'app_version':version,
                 'capabilities':['clip-merge-v1','backup-restore-v1'],'preferences':copy.deepcopy(p.progress['preferences'])}
@@ -66,16 +67,19 @@ class PreparedMatching:
         states={}
         for source,pairs in self.by_source.items():
             if pairs[0]['batch']!=batch:continue
-            yes=[];no=[];pending=[];comments={};reviews={}
+            yes=[];no=[];pending=[];partial=[];comments={};reviews={}
             for pair in pairs:
                 result=progress['reviews'].get(pair['id'],{})
-                {'yes':yes,'no':no}.get(result.get('decision'),pending).append(pair['number'])
+                {'yes':yes,'no':no,'partial':partial}.get(result.get('decision'),pending).append(pair['number'])
                 comments[str(pair['number'])]=result.get('comment','')
                 if result:reviews[str(pair['number'])]=copy.deepcopy(result)
+            editable=self.project.manifest.get('purpose')=='matching'
+            source_info=self.project.source_state(source,progress)
+            displayed_partial=partial if editable else partial+pending
             states[source]={'matching_mode':'whole_item_v1','matches':{'0':', '.join(map(str,yes))},
-                'partial_matches':', '.join(map(str,pending)),'rejected_numbers':no,'flags':[],
-                'notes':pairs[0].get('source_comment',''),'pair_comments':comments,'pair_reviews':reviews,
-                'reference_scope':'all_recordings','reviewed':not pending}
+                'partial_matches':', '.join(map(str,displayed_partial)),'pending_numbers':pending,'rejected_numbers':no,'flags':source_info['flags'] if editable else [],
+                'notes':source_info['comment'],'initial_flags':self.project.manifest['baselines'][source]['state'].get('flags',[]),'source_editable':editable,'source_review':source_info,'pair_comments':comments,'pair_reviews':reviews,
+                'reference_scope':'all_recordings','reviewed':not pending and (editable or not partial)}
         if not states:raise ValueError('Unknown assignment batch')
         return {'schema':'signcorra-decisions-v1','catalog_sha256':self.project.manifest['project_id'],
                 'revision':progress['revision'],'batch':batch,'states':states,'conflicts':[]}
@@ -100,6 +104,9 @@ class PreparedMatching:
             if not isinstance(rejected,list) or any(type(n) is not int for n in rejected):
                 raise ValueError('Invalid rejected numbers')
             rejected=set(rejected);assigned={pair['number'] for pair in pairs}
+            pending=state.get('pending_numbers',list(partial) if self.project.manifest.get('purpose')!='matching' else [])
+            if not isinstance(pending,list) or any(type(n) is not int or n not in assigned for n in pending):raise ValueError('Invalid pending references')
+            pending=set(pending)-(full|rejected)
             records=state.get('pair_reviews',{})
             if not isinstance(records,dict):raise ValueError('Invalid pair attribution records')
             comments=state.get('pair_comments',{})
@@ -109,7 +116,7 @@ class PreparedMatching:
                 raise ValueError('Selections must be disjoint and inside assigned reference scope')
             for pair in pairs:
                 number=pair['number']
-                choice='yes' if number in full else 'no' if number in rejected else None
+                choice='yes' if number in full else 'no' if number in rejected else 'partial' if number in partial and number not in pending else None
                 comment=comments.get(str(number),self.project.progress['reviews'].get(pair['id'],{}).get('comment',''))
                 author=request['reviewer']
                 old=records.get(str(number),{}) if preserve else {}
@@ -120,6 +127,11 @@ class PreparedMatching:
                 if preserve and old.get('decision')==choice and old.get('comment','')==comment and old.get('reviewed_at'):
                     edit['pair_reviewed_at']=old['reviewed_at']
                 edits.append(edit)
+            if self.project.manifest.get('purpose')=='matching':
+                info=state.get('source_review',{}) if preserve else {}
+                author=info.get('reviewer') if info.get('comment')==state.get('notes','') and info.get('flags')==state.get('flags',[]) else None
+                edits.append({'source':source,'source_comment':state.get('notes',''),
+                              'source_flags':state.get('flags',[]),'source_reviewer':author or request['reviewer']})
         return edits
 
     def save(self,batch,request):
@@ -146,6 +158,10 @@ class PreparedMatching:
         for path in sorted((self.recovery_dir/'uploads').glob('*.meta.json')):
             value=json.loads(path.read_text(encoding='utf-8'))
             if value.get('status')=='pending':result.append(value)
+        for record in BrowserDrafts(self.project).pending('advanced'):
+            content=record['content']
+            result.append({'draft_id':record['client_id'],'sequence':record['sequence'],'batch':content['batch'],
+                           'reviewer':content.get('reviewer',''),'created_at':record['updated_at']})
         return result
 
     @staticmethod
@@ -155,12 +171,18 @@ class PreparedMatching:
         return {'full':sorted({n for text in state.get('matches',{}).values() for n in numbers(text,1000000)}),
                 'partial':numbers(state.get('partial_matches',''),1000000),
                 'rejected':sorted(state.get('rejected_numbers',[])),
-                'comments':state.get('pair_comments',{})}
+                'comments':state.get('pair_comments',{}),'pending':sorted(state.get('pending_numbers',[])),
+                'source':{'comment':state.get('notes',''),'flags':sorted(state.get('flags',[]))} if state.get('source_editable') else None}
 
     def preview(self,request):
         actor=request.get('reviewer','')
         if not isinstance(actor,str) or not actor.strip():raise ValueError('Enter your annotator name')
         text=request.get('backup_text')
+        draft=None
+        if request.get('draft_id'):
+            draft=BrowserDrafts(self.project).get(request['draft_id'])
+            if draft.get('kind')!='advanced' or not draft.get('content'):raise ValueError('This checkpoint is no longer pending')
+            text=json.dumps(draft['content'],ensure_ascii=False)
         if text is None:
             digest=request.get('upload_sha256','')
             if not isinstance(digest,str) or not re.fullmatch('[a-f0-9]{64}',digest):raise ValueError('Invalid backup identity')
@@ -185,7 +207,7 @@ class PreparedMatching:
             history=self.project.path.parent/'history'/('{:08d}.json'.format(base_revision))
             base=None
             if base_revision==current['revision']:base=current['states'][clip]
-            elif base_revision==0:base=self.payload(batch,{'reviews':{},'revision':0})['states'][clip]
+            elif base_revision==0:base=self.payload(batch,{'reviews':copy.deepcopy(self.project.manifest.get('initial_reviews',{})),'revision':0})['states'][clip]
             elif history.is_file():
                 progress=json.loads(history.read_text(encoding='utf-8'))
                 if progress.get('project_id')==self.project.manifest['project_id']:
@@ -202,6 +224,7 @@ class PreparedMatching:
         token=uuid.uuid4().hex
         result={'token':token,'batch':batch,'upload_sha256':digest,'target_revision':current['revision'],
                 'rows':rows,'reviewer':author,'status':'preview'}
+        if draft:result['browser_draft']={'client_id':draft['client_id'],'sequence':draft['sequence']}
         atomic(self.recovery_dir/'previews'/(token+'.json'),result)
         return result
 
@@ -236,4 +259,7 @@ class PreparedMatching:
         atomic(path,plan)
         meta=self.recovery_dir/'uploads'/(plan['upload_sha256']+'.meta.json')
         info=json.loads(meta.read_text(encoding='utf-8'));info['status']='pending' if deferred else 'restored';atomic(meta,info)
+        if not deferred and plan.get('browser_draft'):
+            try:BrowserDrafts(self.project).clear(plan['browser_draft']['client_id'],plan['browser_draft']['sequence'])
+            except ValueError:pass
         return dict(self.payload(plan['batch']),deferred=deferred,restored_clips=restored)

@@ -17,9 +17,65 @@ import threading
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from desktop import Workspace, create_service
-from portable import build_review
+from portable import build_review,build_matching
 
 ROOT=Path(__file__).resolve().parents[1]
+
+
+def check_tab_lifetime(root,playwright,output):
+    """Real Chrome tabs hold leases; unsent work survives a changed port."""
+    from playwright.sync_api import expect
+    workspace=Workspace(root/'lifetime-client')
+    workspace.open(root/'One')
+    server=create_service(workspace,auto_close=True,grace=.7,startup=10)
+    thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+    browser=playwright.chromium.launch(channel='chrome')
+    context=browser.new_context()
+    base='http://127.0.0.1:'+str(server.server_port)
+    try:
+        page=context.new_page();page.goto(base+'/#'+server.token)
+        expect(page.locator('#home')).to_be_visible()
+        page.locator('#welcome-reviewer').fill('Lifetime tester')
+        page.locator('#welcome-mode').select_option('simple');page.locator('#start').click()
+        page.wait_for_function("document.getElementById('save-status').textContent==='Saved'")
+        other=context.new_page();other.goto(base+'/')
+        expect(other.locator('#home')).to_be_visible()
+        page.close();other.wait_for_timeout(1300)
+        assert thread.is_alive(),'Closing one browser tab stopped another'
+        other.reload();expect(other.locator('#home')).to_be_visible()
+        other.wait_for_timeout(1300);assert thread.is_alive(),'Refresh lost the lease'
+        other.locator('#start').click()
+        other.route('**/api/save',lambda route:route.abort())
+        if not other.locator('#comment-block').evaluate('(e)=>e.open'):other.locator('#comment-block summary').click()
+        other.locator('#comment').fill('Durable browser-created draft')
+        other.wait_for_function("document.getElementById('status').textContent.startsWith('UNSAVED:')")
+        # Checkpoint is an independent write, not the failed annotation request.
+        from browser_drafts import BrowserDrafts
+        for _ in range(50):
+            if BrowserDrafts(workspace.project).pending('simple'):break
+            other.wait_for_timeout(100)
+        assert BrowserDrafts(workspace.project).pending('simple')
+        other.close();thread.join(timeout=10);assert not thread.is_alive()
+    finally:
+        if thread.is_alive():server.shutdown();thread.join(timeout=10)
+        server.server_close();workspace.close();browser.close()
+    # Restart on a new loopback origin: localStorage alone cannot recover this.
+    workspace=Workspace(root/'lifetime-client');workspace.open(root/'One')
+    server=create_service(workspace,auto_close=True,grace=.7,startup=10)
+    thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+    browser=playwright.chromium.launch(channel='chrome')
+    try:
+        page=browser.new_page();page.goto('http://127.0.0.1:'+str(server.server_port)+'/#'+server.token)
+        expect(page.locator('#home')).to_be_visible()
+        page.locator('#start').click();expect(page.locator('#recovery')).to_be_visible()
+        page.on('dialog',lambda dialog:dialog.accept())
+        page.locator('#recover').click()
+        expect(page.locator('#comment')).to_have_value('Durable browser-created draft')
+        page.screenshot(path=str(output/'recovered-draft.png'),full_page=True)
+        page.close();thread.join(timeout=10);assert not thread.is_alive()
+    finally:
+        if thread.is_alive():server.shutdown();thread.join(timeout=10)
+        server.server_close();workspace.close();browser.close()
 
 
 def main():
@@ -32,16 +88,21 @@ def main():
         root=Path(tmp)
         catalog={'batches':{'0001':[{'clip_id':'source01::x','candidate_labels':['source02::alpha'],'translation_raw':['alpha']}]},
                  'reference_bank':{'source02::alpha':[{'clip_id':'source02::'+name,'label':'source02::alpha','speaker':name,'resource':'source02'} for name in ('A','B')]}}
-        payload={'batch':'0001','revision':1,'catalog_sha256':'a'*64,'states':{'source01::x':{'reviewed':True,'matches':{},'partial_matches':'1-2','flags':[]}}}
+        payload={'batch':'0001','revision':1,'catalog_sha256':'a'*64,'states':{'source01::x':{'reviewed':True,'matches':{},'partial_matches':'1-2','flags':['uncertain'],'notes':'Original flagged explanation','reviewed_by':'Initial synthetic reviewer'}}}
         provider=lambda kind,cid:ROOT/'tests/fixtures/playback.mp4'
         first=root/'One';second=root/'Two'
         build_review(catalog,[payload],provider,first,title='Synthetic review one')
         build_review(catalog,[payload],provider,second,title='Synthetic review two')
+        full=root/'projects/debug-full'
+        matching_catalog=json.loads(json.dumps(catalog))
+        matching_catalog['reference_bank']['source03::beta']=[{'clip_id':'source03::C','speaker':'C','resource':'source03'}]
+        matching_catalog['batches']['0001'][0]['candidate_labels'].append('source03::beta')
+        build_matching(matching_catalog,[payload],provider,full,title='DEBUG full matching',debug_only=True)
         class Dialogs:
             def choose(self,kind):
                 assert kind=='directory'
                 return str(second)
-        workspace=Workspace(root/'client',Dialogs())
+        workspace=Workspace(root/'client',Dialogs(),base_dir=root)
         workspace.open(first)
         server=create_service(workspace)
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
@@ -60,9 +121,12 @@ def main():
                 page.locator('#welcome-reviewer').fill('Synthetic expert')
                 page.locator('#welcome-mode').select_option('simple')
                 page.screenshot(path=str(args.output/'welcome.png'),full_page=True)
-                page.locator('#continue').click()
+                page.locator('#start').click()
                 expect(page.locator('#review')).to_be_visible()
+                expect(page.locator('#source-comment')).to_have_text('Original flagged explanation')
+                expect(page.locator('#context')).to_have_attribute('open','')
                 page.locator('#yes').click()
+                page.locator('#comment-block summary').click()
                 page.locator('#comment').fill('First synthetic comment')
                 page.locator('#next').click()
                 expect(page.locator('#position')).to_contain_text('Comparison 2 / 2')
@@ -82,6 +146,8 @@ def main():
                 expect(frame.locator('[data-number]')).to_have_count(2)
                 expect(frame.locator('#speed')).to_have_value('0.5')
                 # These are controls in the original viewer.js, not a second grid.
+                frame.locator('[data-number="1"] .reference-comments summary').click()
+                frame.locator('[data-number="2"] .reference-comments summary').click()
                 frame.locator('[data-number="1"] textarea').fill('Updated first comment')
                 frame.locator('[data-number="2"] textarea').fill('Second comment')
                 frame.locator('[data-number="1"] [data-match]').click()
@@ -115,6 +181,7 @@ def main():
                 expect(page.locator('#home')).to_be_visible()
                 page.locator('#start').click()
                 expect(frame.locator('#main')).to_be_visible()
+                frame.locator('#desktop-tools summary').first.click()
                 frame.locator('#recover-drafts').click()
                 frame.get_by_role('button',name=re.compile('Restore browser draft')).click()
                 expect(frame.locator('#recovery-title')).to_contain_text('Preview backup')
@@ -143,8 +210,38 @@ def main():
                 page.locator('#start').click()
                 expect(page.locator('#comment')).to_have_value('Recovered after refresh')
 
+                # A complete matching project retains every class and Partial match.
+                page.locator('#home-button').click()
+                page.locator('#recent .recent').filter(has_text='DEBUG full matching').click()
+                page.locator('#welcome-reviewer').fill('Matching tester')
+                page.locator('#welcome-mode').select_option('advanced')
+                page.locator('#start').click()
+                expect(frame.locator('#main')).to_be_visible()
+                expect(frame.locator('.alternative-row')).to_have_count(2)
+                expect(frame.locator('[data-number]')).to_have_count(3)
+                expect(frame.locator('[data-number="1"] [data-match]')).to_have_text('Match')
+                expect(frame.locator('[data-number="1"] [data-partial]')).to_have_text('Partial match')
+                expect(frame.locator('[data-number="1"] [data-no]')).to_have_text('No')
+                frame.locator('[data-number="1"] [data-partial]').click()
+                frame.locator('[data-number="2"] [data-no]').click()
+                frame.locator('[data-number="3"] [data-match]').click()
+                expect(frame.locator('#notes')).to_have_value('Original flagged explanation')
+                frame.locator('#notes').fill('Updated source explanation')
+                frame.locator('[data-number="1"] .reference-comments summary').click()
+                frame.locator('[data-number="1"] textarea').fill('Variant observation')
+                page.locator('#mode').select_option('simple')
+                expect(page.locator('#pair-status')).to_have_text('Partial match')
+                expect(page.locator('#comment')).to_have_value('Variant observation')
+                expect(page.locator('#source-editor')).to_have_value('Updated source explanation')
                 page.locator('#mode').select_option('advanced')
                 expect(frame.locator('#main')).to_be_visible()
+                page.screenshot(path=str(args.output/'full-matching.png'),full_page=True)
+                page.locator('#home-button').click()
+                page.locator('#recent .recent').filter(has_text='Synthetic review one').click()
+                page.locator('#start').click()
+                page.locator('#mode').select_option('advanced')
+                expect(frame.locator('#main')).to_be_visible()
+                frame.locator('[data-number="1"] .reference-comments summary').click()
                 frame.locator('[data-number="1"] textarea').fill('Saved by exit')
                 page.locator('#exit').click()
                 expect(page.locator('#closed')).to_be_visible()
@@ -162,6 +259,8 @@ def main():
                 report={'result':'pass','browser':browser.version,'checks':['real H264 playback at 0.5x','welcome and original Advanced viewer','Simple/original Advanced shared answers/comments and save-before-exit','final JSON download and explicit Advanced draft recovery after refresh','folder-picker API and per-project preferences','shutdown removes media and stops backend'],'native_dialog_focus':'requires manual Windows check'}
                 (args.output/'report.json').write_text(json.dumps(report,indent=2)+'\n')
                 browser.close()
+                workspace.close()
+                check_tab_lifetime(root,playwright,args.output)
         finally:
             if thread.is_alive():server.shutdown();thread.join(timeout=10)
             server.server_close();workspace.close()

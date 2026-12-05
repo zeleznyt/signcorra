@@ -180,6 +180,7 @@ class DialogTests(unittest.TestCase):
                 def choose(**kwargs):
                     self.assertTrue(owner.visible and owner.topmost)
                     self.assertIs(kwargs['parent'],owner)
+                    self.assertEqual(Path(kwargs['initialdir']),dialogs.base_dir/'projects' if (dialogs.base_dir/'projects').is_dir() else dialogs.base_dir)
                     if fails:raise OSError('Synthetic dialog error')
                     return 'selected folder'
                 fake=SimpleNamespace(filedialog=SimpleNamespace(askdirectory=choose))
@@ -187,3 +188,17 @@ class DialogTests(unittest.TestCase):
                 response=result.get_nowait()
                 self.assertIsInstance(response,OSError) if fails else self.assertEqual(response,'selected folder')
                 self.assertFalse(owner.visible or owner.topmost)
+
+
+class BundleTests(unittest.TestCase):
+    def test_discovery_default_and_recent_project_area(self):
+        from desktop import bundled_projects,default_project
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);catalog,payloads,provider=fixture(root)
+            build_review(catalog,payloads,provider,root/'projects/one',title='One')
+            build_review(catalog,payloads,provider,root/'projects/two',title='Two')
+            self.assertEqual({p['title'] for p in bundled_projects(root)},{'One','Two'})
+            (root/'projects/default.json').write_text(json.dumps({'path':'two/project/project.json'}))
+            self.assertEqual(default_project(root),root/'projects/two/project/project.json')
+            (root/'projects/default.json').write_text(json.dumps({'path':'../../outside'}))
+            with self.assertRaises(ValueError):default_project(root)

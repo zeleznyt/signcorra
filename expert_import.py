@@ -79,6 +79,7 @@ def preview(app, request):
     if not path.is_file():
         raise ValueError('This expert package was not registered by this project')
     manifest = validate_manifest(json.loads(path.read_text(encoding='utf-8')))
+    if manifest.get('purpose','expert')!='expert':raise ValueError('This is a matching-project export, not an expert assignment')
     validate_results(manifest, value)
     if manifest['catalog_sha256'] != app.catalog_hash:
         raise ValueError('Expert package belongs to another catalog')

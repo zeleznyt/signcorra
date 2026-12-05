@@ -29,6 +29,7 @@ import threading
 
 SCHEMA = 'signcorra-review-project-v1'
 RESULT_SCHEMA = 'signcorra-expert-results-v1'
+MATCHING_RESULT_SCHEMA = 'signcorra-matching-results-v1'
 
 
 def now():
@@ -182,6 +183,14 @@ def build_review(catalog, payloads, media_provider, output, *, title='Expert rev
         raise ValueError(str(len(separate))+' source items have issue flags without yellow references; choose separate handling explicitly')
     if not pairs:
         raise ValueError('No reviewed yellow reference selections to export')
+    manifest={'schema':SCHEMA,'title':title,'created_at':now(),'catalog_sha256':next(iter(catalog_hashes)),
+              'purpose':'expert','pairs':pairs,'baselines':baselines,'separate_issues':separate,'default_mode':'simple'}
+    return _write_bundle(manifest,wanted,media_provider,output)
+
+
+def _write_bundle(manifest,wanted,media_provider,output):
+    output=Path(output).resolve()
+    if output.exists():raise FileExistsError(output)
     output.parent.mkdir(parents=True, exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix='.'+output.name+'-', dir=output.parent))
     try:
@@ -198,13 +207,12 @@ def build_review(catalog, payloads, media_provider, output, *, title='Expert rev
             if digest != sha(original.read_bytes()):
                 raise ValueError('Media changed during export')
             media[identity] = {'file': relative, 'sha256': digest, 'bytes': target.stat().st_size}
-        manifest = {'schema': SCHEMA, 'title': title, 'created_at': now(), 'catalog_sha256': next(iter(catalog_hashes)),
-                    'purpose': 'expert', 'pairs': pairs, 'media': media, 'baselines': baselines,
-                    'separate_issues': separate, 'default_mode': 'simple'}
+        manifest=dict(manifest,media=media)
         manifest['project_id'] = project_id(manifest)
         atomic(stage/'project/project.json', manifest)
         (stage/'results').mkdir()
-        (stage/'READ_ME_FIRST.txt').write_text('Open SignCorra.exe on Windows (or the supplied Linux launcher).\nEnter your name, confirm the supplied local data, and review each comparison.\nUse YES or NO, with optional comments. Work saves automatically.\nFinish & export results creates the JSON to send back. Keep it outside this folder.\nKeep this folder until your coordinator confirms the returned file was imported.\n', encoding='utf-8')
+        controls='Match, Partial match or No in Advanced mode' if manifest.get('purpose')=='matching' else 'YES or NO'
+        (stage/'READ_ME_FIRST.txt').write_text('Open SignCorra.exe on Windows (or the supplied Linux launcher).\nEnter your name, confirm the supplied local data, and review each comparison.\nUse '+controls+', with optional comments. Work saves automatically.\nFinish & export results creates the JSON to send back. Keep it outside this folder.\nKeep this folder until your coordinator confirms the returned file was imported.\n', encoding='utf-8')
         os.rename(stage, output)
         return manifest
     finally:
@@ -212,11 +220,66 @@ def build_review(catalog, payloads, media_provider, output, *, title='Expert rev
             shutil.rmtree(stage)
 
 
+def build_matching(catalog,payloads,media_provider,output,*,source_ids=None,title='Matching project',seed=True,debug_only=False):
+    """Prepare all visible candidate classes/signers, not an expert-only subset.
+
+    Originals are read only. Original numbering, alternatives, class IDs and
+    initial source comments/issues remain frozen in baselines. Sampling follows
+    the catalog; explicit historical selections outside that sample are retained.
+    A debug projection must be marked debug_only and cannot be expert-imported.
+    Caller records/verifies snapshot/catalog hashes around a real data copy.
+    """
+    from server import references,numbers,sampled_references
+    snapshots={p['batch']:p for p in payloads}
+    hashes={p['catalog_sha256'] for p in payloads}
+    if len(hashes)!=1:raise ValueError('Use one frozen catalog')
+    items={item['clip_id']:(batch,item) for batch,rows in catalog['batches'].items() for item in rows}
+    chosen=list(items) if source_ids is None else list(source_ids)
+    if not chosen or len(set(chosen))!=len(chosen) or set(chosen)-set(items):raise ValueError('Choose valid unique source IDs')
+    pairs=[];wanted={};baselines={};initial={}
+    for source in chosen:
+        batch,item=items[source];payload=snapshots.get(batch,{})
+        state=copy.deepcopy(payload.get('states',{}).get(source,{}))
+        refs=references(catalog,item)
+        if not refs:raise ValueError('Selected source has no candidate references')
+        full={n for value in state.get('matches',{}).values() for n in numbers(value,len(refs))}
+        partial=set(numbers(state.get('partial_matches',''),len(refs)))
+        rejected=set(state.get('rejected_numbers',[]))
+        selected=refs if catalog.get('sampling')=='all' else sampled_references(refs)
+        visible={r['number'] for r in selected}|full|partial|rejected
+        baselines[source]={'batch':batch,'revision':payload.get('revision',0),'state':state,
+                           'reference_order':[r['clip_id'] for r in refs]}
+        wanted[source]=('source',item)
+        resolved=next((d for d in payload.get('decisions',[]) if d.get('clip_id')==source),{})
+        author=(state.get('reviewed_by') if state.get('reviewed') else state.get('edited_by')) or resolved.get('reviewer') or payload.get('reviewer','')
+        stamp=state.get('reviewed_at') or state.get('edited_at') or payload.get('saved_at') or now()
+        for ref in refs:
+            if ref['number'] not in visible:continue
+            group=catalog.get('reference_groups',{}).get(ref['label'],{})
+            identity=pair_id(source,ref['clip_id'])
+            pair={'id':identity,'source':source,'reference':ref['clip_id'],'number':ref['number'],'batch':batch,
+                  'source_labels':item['translation_raw'],'reference_label':group.get('label',ref['label']),
+                  'reference_group':ref['label'],'reference_resource':ref.get('resource',''),
+                  'speaker':ref.get('speaker','unknown'),'source_comment':state.get('notes','')}
+            pairs.append(pair);wanted[ref['clip_id']]=('reference',ref)
+            if seed:
+                n=ref['number']
+                decision='yes' if n in full else 'partial' if n in partial else 'no' if n in rejected or state.get('reviewed') else None
+                if decision and not author:raise ValueError('Initial evidence needs its original annotator attribution')
+                if decision:
+                    initial[identity]={'decision':decision,'comment':state.get('pair_comments',{}).get(str(n),''),
+                                       'reviewer':author,'reviewed_at':stamp}
+    manifest={'schema':SCHEMA,'purpose':'matching','title':title,'created_at':now(),'catalog_sha256':next(iter(hashes)),
+              'pairs':pairs,'baselines':baselines,'initial_reviews':initial,'debug_only':bool(debug_only),
+              'separate_issues':[],'default_mode':'advanced'}
+    return _write_bundle(manifest,wanted,media_provider,output)
+
+
 def validate_results(manifest, value):
     validate_manifest(manifest)
     if not isinstance(value, dict):
         raise ValueError('Choose a final expert results JSON file')
-    if value.get('schema') != RESULT_SCHEMA or value.get('project_id') != manifest['project_id'] or value.get('catalog_sha256') != manifest['catalog_sha256']:
+    if value.get('schema') != (MATCHING_RESULT_SCHEMA if manifest.get('purpose')=='matching' else RESULT_SCHEMA) or value.get('project_id') != manifest['project_id'] or value.get('catalog_sha256') != manifest['catalog_sha256']:
         raise ValueError('Results belong to a different project/catalog')
     assigned = {p['id']: p for p in manifest['pairs']}
     records = value.get('reviews')
@@ -225,8 +288,8 @@ def validate_results(manifest, value):
     for identity, review in records.items():
         if not isinstance(review, dict):
             raise ValueError('Invalid expert review record')
-        if review.get('decision') not in ('yes', 'no'):
-            raise ValueError('Every comparison needs YES or NO')
+        if review.get('decision') not in (('yes','no','partial') if manifest.get('purpose')=='matching' else ('yes','no')):
+            raise ValueError('Every comparison needs a decision; expert results require YES or NO')
         if not isinstance(review.get('comment'), str) or len(review['comment']) > 10000:
             raise ValueError('Invalid comment')
         if not isinstance(review.get('reviewer'), str) or not review['reviewer'].strip() or len(review['reviewer']) > 200:
@@ -249,13 +312,14 @@ class ReviewProject:
         for item in self.manifest['media'].values():
             if not safe_media(self.root, item['file']).is_file():
                 raise ValueError('A project video is missing; locate the complete project folder')
-        self.progress = json.loads(self.progress_path.read_text(encoding='utf-8')) if self.progress_path.exists() else {'project_id': self.manifest['project_id'], 'revision': 0, 'reviews': {}, 'preferences': {'reviewer': '', 'mode': 'simple', 'position': 0, 'speed': 1, 'loop': True}}
+        self.progress = json.loads(self.progress_path.read_text(encoding='utf-8')) if self.progress_path.exists() else {'project_id': self.manifest['project_id'], 'revision': 0, 'reviews': copy.deepcopy(self.manifest.get('initial_reviews',{})), 'preferences': {'reviewer': '', 'mode': self.manifest.get('default_mode','simple'), 'position': 0, 'speed': 1, 'loop': True}}
         if self.progress.get('project_id') != self.manifest['project_id']:
             raise ValueError('Saved progress belongs to another review project')
 
     def data(self):
         with self.lock:
-            return {'manifest': self.manifest, 'progress': copy.deepcopy(self.progress)}
+            return {'manifest': self.manifest, 'progress': copy.deepcopy(self.progress),
+                    'sources':{source:self.source_state(source) for source in self.manifest['baselines']}}
 
     def _propose(self, request, base):
         if not isinstance(request, dict) or type(request.get('revision')) is not int or not isinstance(request.get('preferences', {}), dict):
@@ -282,8 +346,8 @@ class ReviewProject:
             if not isinstance(identity, str) or identity not in self.pairs:
                 raise ValueError('Comparison is outside this assignment')
             decision = request.get('decision')
-            if decision not in (None, 'yes', 'no'):
-                raise ValueError('Use YES or NO')
+            if decision not in (None, 'yes', 'no','partial'):
+                raise ValueError('Use Match, Partial match or No')
             comment = request.get('comment', '')
             if not isinstance(comment, str) or len(comment) > 10000:
                 raise ValueError('Invalid comment')
@@ -300,7 +364,27 @@ class ReviewProject:
             # A view/name preference change never reattributes old reviews.
             same = old.get('decision') == decision and old.get('comment', '') == comment
             proposed['reviews'][identity] = old if same and old else {'decision': decision, 'comment': comment, 'reviewer': reviewer, 'reviewed_at': (timestamp or now()) if decision else None}
+        if 'source' in request:
+            source=request['source']
+            if source not in {p['source'] for p in self.pairs.values()}:raise ValueError('Source is outside this project')
+            if self.manifest.get('purpose')!='matching':raise ValueError('Initial expert source comments are read-only')
+            previous=self.source_state(source,proposed)
+            comment=request.get('source_comment',previous['comment']);flags=request.get('source_flags',previous['flags'])
+            allowed={'no_match','partial_group','multiple_labels','uncertain','unusable','other'}
+            if not isinstance(comment,str) or len(comment)>10000:raise ValueError('Invalid source comment')
+            if not isinstance(flags,list) or any(flag not in allowed for flag in flags):raise ValueError('Invalid source flags')
+            if comment!=previous['comment'] or sorted(set(flags))!=sorted(previous['flags']):
+                author=request.get('source_reviewer',proposed['preferences']['reviewer'])
+                if not isinstance(author,str) or not author.strip() or len(author)>200:raise ValueError('Enter your annotator name')
+                proposed.setdefault('sources',{})[source]={'comment':comment,'flags':sorted(set(flags)),'reviewer':author.strip(),'updated_at':now()}
         return proposed
+
+    def source_state(self,source,progress=None):
+        progress=self.progress if progress is None else progress
+        baseline=self.manifest['baselines'][source]['state']
+        default={'comment':baseline.get('notes',''),'flags':baseline.get('flags',[]),
+                 'reviewer':baseline.get('reviewed_by') or baseline.get('edited_by',''),'updated_at':baseline.get('reviewed_at')}
+        return copy.deepcopy(progress.get('sources',{}).get(source,default))
 
     def _commit(self, proposed):
         if proposed == self.progress:
@@ -342,8 +426,11 @@ class ReviewProject:
 
     def results(self):
         with self.lock:
-            value = {'schema': RESULT_SCHEMA, 'project_id': self.manifest['project_id'],
+            value = {'schema': MATCHING_RESULT_SCHEMA if self.manifest.get('purpose')=='matching' else RESULT_SCHEMA, 'project_id': self.manifest['project_id'],
                      'catalog_sha256': self.manifest['catalog_sha256'], 'final': True,
                      'exported_at': now(), 'reviews': copy.deepcopy(self.progress['reviews'])}
+            if self.manifest.get('purpose')=='matching':
+                value['sources']={source:self.source_state(source) for source in self.manifest['baselines']}
+                value['debug_only']=self.manifest.get('debug_only',False)
             validate_results(self.manifest, value)
             return value

@@ -33,3 +33,7 @@ Publish preview artifacts from the exact checked commit. Keep previous software
 tags and preserve private project backups/catalogs separately; rolling code back
 must never roll annotation data back. Preview development is isolated from an
 active shared deployment until an explicit, safe deployment switch.
+
+Desktop validation also covers real browser tab close/refresh, multiple tabs,
+short-grace reopening, native process exit/relaunch, and disk-backed unsent draft
+recovery after a changed loopback port. See `scripts/smoke_lifetime.py`.

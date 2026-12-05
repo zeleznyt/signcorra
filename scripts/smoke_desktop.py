@@ -22,7 +22,7 @@ def main():
         payload={'batch':'0001','revision':1,'catalog_sha256':'a'*64,'states':{'source01::x':{'reviewed':True,'matches':{},'partial_matches':'1','flags':[]}}}
         project=root/'Review α space';manifest=build_review(catalog,[payload],lambda kind,cid:media,project)
         state=root/'client';log=(root/'runtime.log').open('w')
-        command=[str(args.executable.resolve()),'--project',str(project/'project/project.json'),'--state-dir',str(state),'--no-browser']
+        command=[str(args.executable.resolve()),'--project',str(project/'project/project.json'),'--state-dir',str(state),'--no-browser','--keep-alive']
         if os.name!='nt':command+=['--headless']
         process=subprocess.Popen(command,stdout=log,stderr=log)
         try:
@@ -70,7 +70,7 @@ def main():
             call('/api/open',{'path':str(second_project)})
             call('/api/save',{'revision':0,'preferences':{'reviewer':'Second expert','mode':'simple','speed':.75}})
             call('/api/shutdown',{});process.wait(timeout=15);assert process.returncode==0
-            resume=[str(args.executable.resolve()),'--state-dir',str(state),'--no-browser']
+            resume=[str(args.executable.resolve()),'--state-dir',str(state),'--no-browser','--keep-alive']
             if os.name!='nt':resume+=['--headless']
             process=subprocess.Popen(resume,stdout=log,stderr=log)
             for _ in range(120):

@@ -47,7 +47,7 @@ async function reviewWorkspaceTests(testExit=false){
    saves++;const p=projects[selected].progress;
    if(conflict || body.revision!==p.revision){status=409;result={error:'Another tab saved this project'};}
    else{Object.assign(p.preferences,body.preferences || {});if(body.pair)p.reviews[body.pair]={decision:body.decision,comment:body.comment,reviewer:body.pair_reviewer || p.preferences.reviewer};p.revision++;result=clone(p)}
-  }else if(path==='/api/shutdown'){shutdowns++;result={stopping:true};}
+  }else if(path==='/api/close-tab'){shutdowns++;result={stopping:true};}
   else if(path==='/api/results')result={final:true,reviews:clone(projects[selected].progress.reviews)};
   else result={};
   return {ok:status===200,status,json:async()=>result};
@@ -76,7 +76,7 @@ async function reviewWorkspaceTests(testExit=false){
  await elements.get('export').onclick();check(downloaded?.startsWith('SignCorra-results-'),'Final export downloads JSON');
  await elements.get('home-button').onclick();await tick();
  check(elements.get('welcome-reviewer').value==='Expert' && elements.get('welcome-mode').value==='simple','Projects returns to welcome with remembered settings');
- await elements.get('continue').onclick();await tick();
+ await elements.get('start').onclick();await tick();
  check(!elements.get('review').hidden && elements.get('reviewer').value==='Expert','Continue opens the selected project with remembered identity and mode');
  await elements.get('home-button').onclick();
  elements.get('project-path').value='two';await elements.get('open-path').onclick();await tick();

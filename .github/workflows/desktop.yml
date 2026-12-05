@@ -33,6 +33,7 @@ jobs:
       - run: node tests/test_reviewer.js
       - run: node tests/test_browser.js
       - run: node tests/test_collaboration.js
+      - run: node --check session.js
       - run: node --check review.js
       - run: node --check workspace-bridge.js
       - run: node tests/test_review_ui.js
@@ -55,8 +56,10 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then
             python scripts/smoke_desktop.py --executable dist/SignCorra/SignCorra.exe
+            python scripts/smoke_lifetime.py --executable dist/SignCorra/SignCorra.exe
           else
             python scripts/smoke_desktop.py --executable dist/SignCorra/SignCorra
+            python scripts/smoke_lifetime.py --executable dist/SignCorra/SignCorra
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

@@ -19,7 +19,7 @@
 Simple and Advanced modes use the same decisions and revision history. Simple
 shows one pair at a time. Advanced reuses the original matching page, with the
 source on the left and reference-class rows on the right, plus navigation, search
-and synchronized-start controls. Expert assignments use YES/NO and a comment
+and synchronized-start controls. Expert assignments finish with YES/NO and a comment
 per reference; original source notes are read-only context. It never
 broadens the assignment. Changing mode or
 annotator preference does not reattribute earlier decisions. If another expert
@@ -34,8 +34,10 @@ Recent projects let you switch between supplied projects. Each remembers its own
 annotator, mode, last comparison, speed and loop settings. **Open project** uses a
 native folder dialog in desktop builds. Choose the supplied package folder or
 its inner `project` folder. While the picker is open, check the Windows taskbar
-if you cannot see it. The path field also accepts `project/project.json`.
-The path field is also available for command-line/headless use. A missing/moved
+if you cannot see it. The picker starts in `projects/` beside the executable (or beside the executable
+when that directory is absent), independently of the shell working directory.
+The technical path field is shown for command-line/headless use and accepts
+`project/project.json`. A missing/moved
 folder needs locating, not recreating: never discard existing progress to reopen it.
 
 The local workspace can recover unsent browser edits explicitly. If a red save
@@ -130,8 +132,12 @@ expert. Other OS versions/architectures need separate validation.
 ## Preview scope and next stages
 
 The desktop beta opens **prepared review projects**. Advanced reuses the original
-matching interface, restricted to assigned reference videos; the full resource-matching editor remains
-the shared/server interface. New resource setup and remote connection dialogs
+matching interface, restricted to its prepared scope. Complete prepared matching projects also
+support all supplied candidate classes and Match / Partial match / No in Advanced.
+Their source comments/issues are editable; expert source context is read-only.
+Simple retains YES/NO and displays any existing partial decision without changing
+it merely by switching modes. Matching results use a separate schema and cannot
+be imported as expert adjudications. New resource setup and remote connection dialogs
 are separate planned stages. Saved connection metadata support does not yet
 establish a remote connection. Existing shell/PowerShell connectors remain valid.
 
@@ -144,8 +150,11 @@ keep its files together, and avoid using simultaneous copies of the same assignm
 On Windows, extract the Windows package onto a writable Windows drive and open
 SignCorra.exe from File Explorer. Running it against files inside WSL is not
 the tested Windows workflow; a filesystem locking failure need not mean another
-instance is actually running. Closing only the browser tab leaves the local app
-running. Use Save & exit to stop it, or double-click the launcher to reopen it.
+instance is actually running. Closing the last app tab stops the local service after a **15-second grace**.
+Refresh or reopen during that grace to continue without a restart; after it,
+double-click the executable again. Other open app tabs keep the service alive.
+Save & exit flushes changes and closes this tab immediately; it leaves other tabs
+running. The shared remote server is unaffected by local desktop tab closure.
 
 Synthetic pilot clips test the software, not linguistic decisions. A static colour
 clip in an older pilot is intentional test media, not a missing research video.
@@ -171,4 +180,56 @@ A runtime upgrade does not require replacing project metadata or videos. Keep a
 backup of the existing project and replace only the executable/app runtime, or
 open the old project folder from a separately extracted new runtime after closing
 the old app. Do not copy a fresh demo project's metadata over real saved work.
-\nAn ordinary relaunch selects the last opened project, including a different\nsupplied folder chosen earlier. Double-clicking an already running launcher\nreopens that workspace rather than forcing its bundled default project.\n
+
+An ordinary relaunch selects the last opened project, including a different
+supplied folder chosen earlier. Double-clicking an already running launcher
+reopens that workspace rather than forcing its bundled default project.
+
+## Prepared projects beside the executable
+
+A distributor can place independent prepared datasets under `projects/`:
+
+```text
+SignCorra.exe
+app/
+projects/
+  default.json              {"path":"example/project/project.json"}
+  example/
+    project/project.json
+    videos/source/
+    videos/reference/
+  another-project/...
+```
+
+The welcome screen lists these datasets and recent external projects. Its single
+Start/Continue reviewing button opens the selected project after confirming the
+name and mode. Never overwrite an existing project's progress when updating data.
+`portable.build_matching` prepares all visible candidate classes/signers with
+stable original numbers; `portable.build_review` prepares only assigned yellow
+relationships. Their scopes and export schemas are intentionally different.
+A projection marked `debug_only` is a software test, not a replacement research
+annotation or a final expert assignment.
+
+## Closing, recovery and local processes
+
+Each root browser tab holds an authenticated connection. Background tabs remain
+open without relying on throttled browser timers. After the last connection
+closes, the launcher waits 15 seconds and finishes active saves before releasing
+its project lock. Immediate relaunch reuses the service; a relaunch during final
+shutdown waits for the old lock before starting. The preferred local port is
+remembered. With no browser connection after launch, startup expires after 60
+seconds. Developer overrides: `--idle-timeout`, `--startup-timeout`, `--keep-alive`.
+
+Autosaved annotations are in `project/progress.json` and `project/history/`.
+Unsent edits also have browser storage and separate ordered checkpoints in
+`project/browser-drafts/`; they never count as completed annotations. These
+checkpoints allow explicit recovery even if the next launch uses another port.
+Simple offers Recover unsent work; Advanced has Recover drafts in Tools. Saved
+content is deduplicated; differing content requires confirmation/preview. Declining
+restoration keeps the draft for later. Keep the red save-error warning in mind:
+closing the tab does not turn an unsent draft into a saved annotation. During a
+save error, download a backup before leaving whenever possible.
+
+A tab cannot restart an executable after its process has exited. Use the launcher
+again after the grace. Forced OS termination or a machine crash before a write
+reaches disk is outside the graceful-close guarantee.

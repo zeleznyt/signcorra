@@ -13,14 +13,18 @@ const commentTimers=new Map();
 let frameActive=false,frameReady=null,resolveFrame=null;
 const frameRequests=new Map();
 const tabId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+const session=window.SignCorraSession?new window.SignCorraSession(tabId):null;
+const checkpoints=window.SignCorraDrafts?new window.SignCorraDrafts('simple-'+tabId,'simple'):null;
+let recovering=false;
 function tell(message,error=false){
   if(closed)return;
   $('status').textContent=message;
-  $('status').classList.toggle('error',error);
+  $('status').classList.toggle('error',error);$('status').hidden=!error;
+  if($('save-status'))$('save-status').textContent=error?'Needs attention':/^Saving/.test(message)?'Saving…':/^Saved|All work saved/.test(message)?'Saved':'';
 }
 async function api(path,body){
   if(closed)throw Error('SignCorra is closed. Relaunch the app to continue.');
-  const options=body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)};
+  const options=body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),keepalive:new Blob([JSON.stringify(body)]).size<60000};
   const response=await fetch(path,options), value=await response.json();
   if(closed)throw Error('SignCorra is closed.');
   if(!response.ok)throw Error(value.error || 'Request failed');
@@ -30,8 +34,9 @@ function pair(){return data.manifest.pairs[position];}
 function review(identity=pair().id){return data.progress.reviews[identity] || {decision:null,comment:''};}
 function preferences(){return data.progress.preferences;}
 function saveJournal(){
+  checkpoints?.update(data.manifest.project_id,Object.keys(journal).length?{edits:journal,revision:data.progress.revision}:null);
   try{
-    if(Object.keys(journal).length)localStorage.setItem(journalKey,JSON.stringify({project_id:data.manifest.project_id,edits:journal}));
+    if(Object.keys(journal).length)localStorage.setItem(journalKey,JSON.stringify({project_id:data.manifest.project_id,edits:journal,sequence:checkpoints?.sequence || 0,client_id:checkpoints?.clientId}));
     else localStorage.removeItem(journalKey);
   }catch(_){tell('Browser recovery storage is unavailable. Keep this page open until Saved is shown.',true);}
 }
@@ -44,8 +49,11 @@ function enqueue(body){
     if(data.manifest.project_id!==projectId)throw Error('The active project changed before saving. Preserve the unsent backup.');
     const result=await api('/api/save',{...body,project_id:projectId,revision:data.progress.revision});
     data.progress.revision=result.revision;
-    if(body.pair && JSON.stringify(journal[body.pair])===JSON.stringify(body)){
-      delete journal[body.pair];saveJournal();
+    const key=body.pair || 'source:'+body.source;
+    if(JSON.stringify(journal[key])===JSON.stringify(body)){
+      delete journal[key];
+      if(body.source && result.sources?.[body.source])data.progress.sources=result.sources;
+      saveJournal();
     }
   });
   chain=operation.catch(error=>{blocked=true;tell('UNSAVED: '+error.message,true);});
@@ -57,11 +65,23 @@ function captureEdit(identity,decision,comment){
   data.progress.reviews[identity]={decision,comment,reviewer:name,reviewed_at:old.reviewed_at};
   journal[identity]=body;saveJournal();return body;
 }
+function sourceInfo(source){
+  return data.progress.sources?.[source] || data.sources?.[source] || {comment:pair().source_comment || '',flags:data.manifest.baselines?.[source]?.state?.flags || []};
+}
+function stageSourceComment(){
+  if(closed || closing || opening || recovering)return;
+  const source=pair().source,info=sourceInfo(source),key='source:'+source;
+  const body={source,source_comment:$('source-editor').value,source_flags:info.flags || [],source_reviewer:$('reviewer').value.trim()};
+  data.progress.sources ||= {};data.progress.sources[source]={...info,comment:body.source_comment};
+  journal[key]=body;saveJournal();clearCommentTimer(key);
+  commentTimers.set(key,setTimeout(()=>{commentTimers.delete(key);enqueue(body).catch(()=>{});},500));
+}
+$('source-editor').oninput=stageSourceComment;
 function clearCommentTimer(identity){
   if(commentTimers.has(identity)){clearTimeout(commentTimers.get(identity));commentTimers.delete(identity);}
 }
 function stageComment(identity,comment){
-  if(closed || closing || opening)return;
+  if(closed || closing || opening || recovering)return;
   const body=captureEdit(identity,review(identity).decision,comment);
   clearCommentTimer(identity);
   commentTimers.set(identity,setTimeout(()=>{
@@ -128,15 +148,15 @@ function makeVideo(identity){
   return video;
 }
 function drawProgress(){
-  const rows=data.manifest.pairs, done=rows.filter(p=>['yes','no'].includes(review(p.id).decision)).length;
+  const rows=data.manifest.pairs, done=rows.filter(p=>(data.manifest.purpose==='matching'?['yes','no','partial']:['yes','no']).includes(review(p.id).decision)).length;
   $('progress').textContent='Reviewed '+done+' / '+rows.length+' · Remaining '+(rows.length-done);
   $('progress-bar').max=rows.length;$('progress-bar').value=done;
 
 }
-function decisionText(decision){return decision==='yes'?'Matched':decision==='no'?'Not matched':'Awaiting your decision';}
+function decisionText(decision){return decision==='yes'?'Matched':decision==='no'?'Not matched':decision==='partial'?'Partial match':'Awaiting your decision';}
 function updateReviewerControls(){
   const disabled=!$('reviewer').value.trim() || closed || closing || opening;
-  for(const id of ['yes','no','comment'])$(id).disabled=disabled;
+  for(const id of ['yes','no','comment','source-editor'])$(id).disabled=disabled;
 }
 function drawDecision(){
   const current=review();
@@ -148,7 +168,7 @@ function drawDecision(){
   drawProgress();updateReviewerControls();
 }
 function choosePair(identity,decision,comment){
-  if(closed || closing || opening)return;
+  if(closed || closing || opening || recovering)return;
   if(!$('reviewer').value.trim()){tell('Enter your annotator name first.',true);$('reviewer').focus();return;}
   clearCommentTimer(identity);
   enqueue(captureEdit(identity,decision,comment)).catch(()=>{});
@@ -168,9 +188,9 @@ function render(){
     clearMedia();$('review').hidden=true;$('matching-panel').hidden=false;
     if(!frameActive){
       frameActive=true;frameReady=new Promise(resolve=>{resolveFrame=resolve;});
-      $('matching-frame').src='/matching/?project_id='+encodeURIComponent(data.manifest.project_id);
+      $('matching-frame').src='/matching/?project_id='+encodeURIComponent(data.manifest.project_id)+'&tab='+encodeURIComponent(tabId);
     }
-    tell('Advanced matching workspace · '+data.manifest.title);
+    tell('');
     return;
   }
   detachMatching();$('review').hidden=false;$('project-title').textContent=data.manifest.title;
@@ -181,13 +201,21 @@ function render(){
     $('reference-label').textContent='Reference · '+current.reference_label+' · '+current.speaker;
     $('source-video').append(makeVideo(current.source));$('reference-video').append(makeVideo(current.reference));
     $('comment').value=review().comment || '';
-    $('source-comment').textContent=current.source_comment || 'No original comment.';
+    const source=sourceInfo(current.source),editable=data.manifest.purpose==='matching';
+    const flags=source.flags || [];
+    $('source-comment').textContent=source.comment || '';$('source-comment').hidden=editable;
+    $('source-editor').value=source.comment || '';$('source-editor').hidden=!editable;
+    $('source-flags').textContent=flags.length?'· '+flags.map(flag=>({uncertain:'uncertain',partial_group:'some signers match',multiple_labels:'several labels',unusable:'unusable',no_match:'no match',other:'other issue'}[flag] || flag)).join(', '):'';
+    $('context').hidden=!editable && !source.comment && !flags.length;
+    $('context').open=!!(source.comment || flags.length);
+    $('comment-block').open=!!review().comment;
+    $('comment-indicator').textContent=review().comment?'· added':'';
   }
   drawDecision();
 }
 async function navigate(index){
-  if(closed || closing || opening)return;
-  try{await flush();if(closed || closing || opening)return;position=Math.max(0,Math.min(index,data.manifest.pairs.length-1));persistPreferences();render();}
+  if(closed || closing || opening || recovering)return;
+  try{await flush();if(closed || closing || opening || recovering)return;position=Math.max(0,Math.min(index,data.manifest.pairs.length-1));persistPreferences();render();}
   catch(error){tell(error.message,true);}
 }
 function journalEntries(){
@@ -195,13 +223,30 @@ function journalEntries(){
   for(let i=0;i<localStorage.length;i++){
     const key=localStorage.key(i);
     if(key?.startsWith('SignCorra-portable-'+data.manifest.project_id+'-') && key!==journalKey){
-      try{const value=JSON.parse(localStorage.getItem(key));if(value.project_id===data.manifest.project_id && Object.keys(value.edits || {}).length)result.push({key,value});}catch(_){}
+      try{
+        const value=JSON.parse(localStorage.getItem(key));
+        if(value.project_id!==data.manifest.project_id || !Object.keys(value.edits || {}).length)continue;
+        if(Object.values(value.edits).every(body=>sameSaved(body))){localStorage.removeItem(key);continue;}
+        result.push({key,value});
+      }catch(_){}
     }
+  }
+  for(const record of data.drafts || []){
+    if(record.kind!=='simple' || !record.content)continue;
+    const duplicate=result.findIndex(entry=>entry.value.client_id===record.client_id);
+    if(duplicate>=0 && result[duplicate].value.sequence>record.sequence)continue;
+    if(duplicate>=0)result.splice(duplicate,1);
+    result.push({server:record,value:record.content});
   }
   return result;
 }
+function sameSaved(body){
+  if(body.pair){const old=data.progress.reviews[body.pair] || {};return old.decision===body.decision && (old.comment || '')===(body.comment || '');}
+  if(body.source){const old=sourceInfo(body.source);return old.comment===body.source_comment && JSON.stringify([...(old.flags || [])].sort())===JSON.stringify([...(body.source_flags || [])].sort());}
+  return false;
+}
 async function openProject(path){
-  if(closed || closing || opening)return;
+  if(closed || closing || opening || recovering)return;
   opening=true;disableInputs(true);
   try{
     await flush();
@@ -225,23 +270,25 @@ async function openProject(path){
   }
 }
 async function showHome(){
-  if(closed || closing || opening)return;
+  if(closed || closing || opening || recovering)return;
   try{
     await flush();home=await api('/api/home');$('version').textContent='v'+home.version;
-    detachMatching();clearMedia();$('home').hidden=false;$('review').hidden=true;$('session-controls').hidden=true;$('home-button').hidden=true;$('continue').disabled=!home.last_project;$('recent').replaceChildren();
+    detachMatching();clearMedia();$('home').hidden=false;$('review').hidden=true;$('session-controls').hidden=true;$('home-button').hidden=true;$('recent').replaceChildren();
     paintRecentProjects();
     populateWelcome();tell('Choose your project, name and mode.');
   }catch(error){tell(error.message,true);}
 }
 function paintRecentProjects(){
   $('recent').replaceChildren();
-    home.recent.forEach(project=>{
+    (home.projects || home.recent).forEach(project=>{
       const button=document.createElement('button'),title=document.createElement('strong'),path=document.createElement('small');
       button.className='recent';title.textContent=project.title;path.textContent=project.path;button.append(title,path);
       button.onclick=()=>openProject(project.path);$('recent').append(button);
     });
 }
 function populateWelcome(){
+  $('open-path-controls').hidden=!!home?.native_dialogs;
+  $('open').hidden=home?.native_dialogs===false;
   $('selected-project').textContent=data?data.manifest.title:'Choose a project folder';
   $('selected-path').textContent=data?(home?.last_project || ''):'';
   $('welcome-reviewer').value=data?(preferences().reviewer || home?.reviewer || ''):(home?.reviewer || '');
@@ -266,12 +313,12 @@ function download(value,name){
 }
 function disableInputs(disabled){document.querySelectorAll('button,input,select,textarea').forEach(element=>element.disabled=disabled);}
 async function exitWorkspace(){
-  if(closed || closing || opening)return;
+  if(closed || closing || opening || recovering)return;
   closing=true;disableInputs(true);
   try{
-    await flush();await api('/api/shutdown',{});
+    await flush();session?.stop();const result=await api('/api/close-tab',{tab:tabId});
     detachMatching();clearMedia();$('home').hidden=true;$('review').hidden=true;$('closed').hidden=false;
-    tell('All work saved. SignCorra has stopped. You can close this browser tab.');
+    tell(result.other_tabs?'This tab is closed. SignCorra remains open in other tabs.':'All work saved. SignCorra has stopped. You can close this browser tab.');
     closed=true;
   }catch(error){
     closing=false;disableInputs(false);if(data && !$('review').hidden)render();tell(error.message,true);
@@ -282,10 +329,10 @@ $('no').onclick=()=>choosePair(pair().id,'no',$('comment').value);
 $('comment').oninput=()=>stageComment(pair().id,$('comment').value);
 $('previous').onclick=()=>navigateNeighbor(-1);$('next').onclick=()=>navigateNeighbor(1);
 $('next-pending').onclick=()=>{
-  if(closed || closing || opening)return;
+  if(closed || closing || opening || recovering)return;
   const rows=data.manifest.pairs;
   for(let offset=1;offset<=rows.length;offset++){const next=(position+offset)%rows.length;if(!review(rows[next].id).decision){navigate(next);return;}}
-  tell('Every comparison has a YES/NO decision. You can export the results.');
+  tell(data.manifest.purpose==='matching'?'Every comparison has a decision. You can export the results.':'Every comparison has a YES/NO decision. You can export the results.');
 };
 $('reviewer').oninput=updateReviewerControls;
 $('reviewer').onchange=async()=>{
@@ -294,7 +341,7 @@ $('reviewer').onchange=async()=>{
 };
 $('mode').onchange=async()=>{
   if(!data || closed || closing || opening)return;
-  try{await flush();persistPreferences();await chain;if(blocked)throw Error('Settings were not saved. Keep this page open.');render();tell($('mode').value==='advanced'?'Advanced matching workspace.':'Simple: review one comparison at a time.');}
+  try{await flush();persistPreferences();await chain;if(blocked)throw Error('Settings were not saved. Keep this page open.');render();tell('');}
   catch(error){$('mode').value=preferences().mode;tell(error.message,true);}
 };
 $('speed').onchange=()=>{
@@ -302,41 +349,48 @@ $('speed').onchange=()=>{
 };
 $('loop').onchange=()=>{videos().forEach(video=>video.loop=$('loop').checked);persistPreferences();};
 $('play').onclick=async()=>{
-  if(closed || closing || opening)return;
+  if(closed || closing || opening || recovering)return;
   try{await Promise.all(videos().map(video=>{video.defaultPlaybackRate=Number($('speed').value);video.playbackRate=Number($('speed').value);return video.play();}));}
   catch(error){tell('Playback could not start: '+error.message,true);}
 };
 $('pause').onclick=()=>videos().forEach(video=>video.pause());
 $('reset').onclick=()=>videos().forEach(video=>{video.pause();video.currentTime=0;});
 $('home-button').onclick=showHome;
-$('continue').onclick=async()=>{
-  if(!data)await openProject(home.last_project);
-  if(data && $('welcome-reviewer').value.trim())await startProject();
-  else $('welcome-reviewer').focus();
-};
-$('open').onclick=()=>openProject(null);$('open-path').onclick=()=>openProject($('project-path').value);
+$('open').onclick=()=>openProject(null);$('open-path').onclick=()=>{const path=$('project-path').value.trim();if(path)return openProject(path);tell('Enter a project folder path.',true);};
 $('workspace-export').onclick=()=>$('export').onclick();
 $('export').onclick=async()=>{
-  if(closed || closing || opening)return;
+  if(closed || closing || opening || recovering)return;
   try{await flush();const value=await api('/api/results');download(value,'SignCorra-results-'+data.manifest.project_id.slice(0,8)+'.json');tell('Results exported. Send the JSON file to your coordinator and keep it outside this review folder.');}
   catch(error){tell(error.message,true);}
 };
 $('download-draft').onclick=()=>download({project_id:data.manifest.project_id,edits:journal,previous:journalEntries()},'SignCorra-unsent-backup.json');
 $('recover').onclick=async()=>{
-  if(closed || closing || opening)return;
+  if(closed || closing || opening || recovering)return;
+  recovering=true;disableInputs(true);
   try{
-    await flush();
-    for(const entry of journalEntries()){
+    if(!blocked)await flush();
+    const entries=journalEntries();
+    if(Object.keys(journal).length)entries.push({key:journalKey,value:{edits:JSON.parse(JSON.stringify(journal))}});
+    const fresh=await api('/api/project');data=fresh;
+    blocked=false;chain=Promise.resolve();journal={};
+    for(const identity of [...commentTimers.keys()])clearCommentTimer(identity);
+    for(const entry of entries){
+      let deferred=false;
       for(const body of Object.values(entry.value.edits)){
-        if(!data.manifest.pairs.some(p=>p.id===body.pair))throw Error('Unsent edit belongs to an unknown comparison');
-        const current=data.progress.reviews[body.pair];
-        if(current && !confirm('An unsent edit differs from saved work. Restore it for comparison '+(data.manifest.pairs.findIndex(p=>p.id===body.pair)+1)+'?'))continue;
-        await enqueue(body);data.progress.reviews[body.pair]={decision:body.decision,comment:body.comment,reviewer:body.pair_reviewer};
+        if(body.pair && !data.manifest.pairs.some(pair=>pair.id===body.pair))throw Error('An unsent comparison is outside this project');
+        if(body.source && !data.manifest.baselines[body.source])throw Error('An unsent source is outside this project');
+        if(sameSaved(body))continue;
+        const existing=body.pair?data.progress.reviews[body.pair]:sourceInfo(body.source);
+        if(existing && !confirm('Restore this unsent comment/decision instead of the currently saved version?')){deferred=true;continue;}
+        await enqueue(body);
       }
-      localStorage.removeItem(entry.key);
+      if(!deferred && entry.key)localStorage.removeItem(entry.key);
+      if(!deferred && entry.server)await api('/api/clear-checkpoint',{project_id:data.manifest.project_id,client_id:entry.server.client_id,sequence:entry.server.sequence});
     }
-    $('recovery').hidden=true;render();
+    data=await api('/api/project');saveJournal();
+    $('recovery').hidden=!journalEntries().length;render();tell('Unsent work recovered.');
   }catch(error){tell(error.message,true);}
+  finally{recovering=false;disableInputs(false);updateReviewerControls();}
 };
 $('exit').onclick=exitWorkspace;
 window.addEventListener('beforeunload',event=>{
@@ -346,7 +400,18 @@ window.addEventListener('beforeunload',event=>{
   try{
     const token=location.hash.slice(1);
     if(token){await api('/api/session',{token});history.replaceState(null,'',location.pathname);}
+    session?.start();
     await showHome();
     try{const active=await api('/api/project');if(active.manifest)await openProject(home.last_project);}catch(_){}
   }catch(error){tell(error.message,true);}
 })();
+
+window.addEventListener('pagehide',()=>{
+  checkpoints?.leave();
+  if(data && !frameActive && Object.keys(journal).length){
+    const raw=JSON.stringify({project_id:data.manifest.project_id,revision:data.progress.revision,edits:journal});
+    if(new Blob([raw]).size<60000)fetch('/api/flush-close',{method:'POST',headers:{'Content-Type':'application/json'},body:raw,keepalive:true}).catch(()=>{});
+  }
+  session?.leave();
+});
+window.addEventListener('pageshow',()=>{if(!closed)session?.start();});

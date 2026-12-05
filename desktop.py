@@ -28,12 +28,15 @@ import queue
 import secrets
 import sys
 import threading
+import time
 from urllib.parse import urlsplit, parse_qs
 import webbrowser
 from client_state import ClientState
 from file_lock import FileLock
 from portable import ReviewProject, atomic, now, validate_manifest
 from matching_workspace import PreparedMatching
+from lifecycle import DesktopHTTPServer,BrowserLifetime,Stopping
+from browser_drafts import BrowserDrafts
 
 HERE = Path(__file__).resolve().parent
 
@@ -46,9 +49,39 @@ def default_state_dir():
     return base/'SignCorra'
 
 
+def bundled_projects(base_dir):
+    base=Path(base_dir)
+    paths=[base/'project/project.json']
+    if (base/'projects').is_dir():
+        paths+=sorted((base/'projects').glob('*/project/project.json'))
+        paths+=sorted((base/'projects').glob('*/project.json'))
+    result=[]
+    for path in paths:
+        if not path.is_file():continue
+        try:
+            manifest=json.loads(path.read_text(encoding='utf-8'))
+            if manifest.get('schema')=='signcorra-review-project-v1':
+                result.append({'path':str(path.resolve()),'title':manifest['title']})
+        except (ValueError,KeyError,OSError):pass
+    return result
+
+
+def default_project(base_dir):
+    base=Path(base_dir)
+    selection=base/'projects/default.json'
+    if selection.is_file():
+        value=json.loads(selection.read_text(encoding='utf-8'))
+        path=(selection.parent/value['path']).resolve()
+        if not path.is_relative_to(selection.parent.resolve()):raise ValueError('Default project must stay inside the app project area')
+        return path
+    projects=bundled_projects(base)
+    return Path(projects[0]['path']) if projects else None
+
+
 class Workspace:
-    def __init__(self, state_dir, dialogs=None):
+    def __init__(self, state_dir, dialogs=None, base_dir=None):
         self.state_dir = Path(state_dir)
+        self.base_dir=Path(base_dir or self.state_dir.parent).resolve()
         self.client = ClientState(self.state_dir/'client.json')
         self.project = None
         self.project_lock = None
@@ -64,7 +97,7 @@ class Workspace:
             if path.is_dir():
                 path = path/'project.json' if (path/'project.json').is_file() else path/'project/project.json'
             if self.project and path == self.project.path:
-                return self.project.data()
+                return dict(self.project.data(),drafts=BrowserDrafts(self.project).pending())
             if not path.is_file():
                 raise ValueError('Project file not found. Locate the complete review folder.')
             validate_manifest(json.loads(path.read_text(encoding='utf-8')))
@@ -80,7 +113,7 @@ class Workspace:
             if previous:
                 previous.__exit__()
             self.client.opened(path, candidate.manifest['title'])
-            return candidate.data()
+            return dict(candidate.data(),drafts=BrowserDrafts(candidate).pending())
 
     def require_project(self):
         if self.project is None:
@@ -96,8 +129,9 @@ class Workspace:
 
 class NativeDialogs:
     """Only called by the Tk owner thread; workers wait on a result queue."""
-    def __init__(self, root):
+    def __init__(self, root, base_dir=None):
         self.root = root
+        self.base_dir=Path(base_dir or Path.cwd()).resolve()
         self.requests = queue.Queue()
         self.active = threading.Lock()
         root.after(100, self.poll)
@@ -136,9 +170,9 @@ class NativeDialogs:
                 self.root.focus_force()
                 self.root.update_idletasks()
                 if kind == 'directory':
-                    value = filedialog.askdirectory(parent=self.root, title='Choose the SignCorra project folder', mustexist=True)
+                    value = filedialog.askdirectory(parent=self.root, title='Choose the SignCorra project folder', mustexist=True, initialdir=str(self.base_dir/'projects' if (self.base_dir/'projects').is_dir() else self.base_dir))
                 else:
-                    value = filedialog.askopenfilename(parent=self.root, title='Open SignCorra project', filetypes=[('SignCorra project', '*.json')])
+                    value = filedialog.askopenfilename(parent=self.root, title='Open SignCorra project', initialdir=str(self.base_dir), filetypes=[('SignCorra project', '*.json')])
                 result.put(value)
             except Exception as error:
                 result.put(error)
@@ -149,6 +183,10 @@ class NativeDialogs:
 
 
 class Handler(BaseHTTPRequestHandler):
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(5)
+
     def log_message(self, *_):
         pass  # No credentials, filesystem paths or comments in request logs.
 
@@ -217,8 +255,9 @@ class Handler(BaseHTTPRequestHandler):
             if not self.allowed_host():
                 return self.json({'error':'Use the local app address'},403)
             path=urlsplit(self.path).path
-            static={'/':('review.html','text/html; charset=utf-8'),'/review.js':('review.js','text/javascript; charset=utf-8'),'/favicon.png':('docs/linked_teal_video_frames.png','image/png')}
+            static={'/':('review.html','text/html; charset=utf-8'),'/review.js':('review.js','text/javascript; charset=utf-8'),'/session.js':('session.js','text/javascript; charset=utf-8'),'/favicon.png':('docs/linked_teal_video_frames.png','image/png')}
             if path in static:
+                if path=='/' and self.authorized():self.server.lifetime.reserve_launch()
                 name,mime=static[path]
                 return self.file(HERE/name,mime)
             if path=='/readyz':
@@ -226,8 +265,21 @@ class Handler(BaseHTTPRequestHandler):
             if not self.authorized():
                 return self.json({'error':'Open this workspace using SignCorra.exe or the launcher'},403)
             w=self.server.workspace
+            if path=='/api/presence':
+                query=parse_qs(urlsplit(self.path).query)
+                key=self.server.lifetime.attach(query.get('tab',[''])[0],query.get('lease',[''])[0])
+                try:
+                    self.send_response(200);self.send_header('Content-Type','text/event-stream')
+                    self.send_header('Cache-Control','no-store');self.send_header('Connection','keep-alive');self.end_headers()
+                    self.wfile.write(b'data: ready\n\n');self.wfile.flush()
+                    while self.server.lifetime.connected(key):
+                        if self.server.lifetime.stop_event.wait(.5):break
+                        self.wfile.write(b': alive\n\n');self.wfile.flush()
+                except (OSError,BrokenPipeError,ConnectionResetError):pass
+                finally:self.server.lifetime.detach(key)
+                return
             if path=='/matching/':
-                raw=(HERE/'viewer.html').read_text(encoding='utf-8').replace('<script src="/viewer.js">','<script src="/workspace-bridge.js"></script><script src="/viewer.js">').encode('utf-8')
+                raw=(HERE/'viewer.html').read_text(encoding='utf-8').replace('<script src="/viewer.js">','<script src="/session.js"></script><script src="/workspace-bridge.js"></script><script src="/viewer.js">').encode('utf-8')
                 self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(raw)));self.end_headers();self.wfile.write(raw);return
             if path in ('/viewer.js','/workspace-bridge.js'):
                 return self.file(HERE/path[1:],'text/javascript; charset=utf-8')
@@ -246,9 +298,13 @@ class Handler(BaseHTTPRequestHandler):
                     return self.file(adapter.media(kind,unquote(clip)),'video/mp4',True)
                 raise ValueError('Unknown matching request')
             if path=='/api/home':
-                return self.json(dict(w.client.data,version=(HERE/'VERSION').read_text().strip()))
+                projects=list(w.client.data['recent']);known={p['path'] for p in projects}
+                projects.extend(p for p in bundled_projects(w.base_dir) if p['path'] not in known)
+                return self.json(dict(w.client.data,version=(HERE/'VERSION').read_text().strip(),projects=projects,
+                                     native_dialogs=w.dialogs is not None,project_area=str(w.base_dir/'projects')))
             if path=='/api/project':
-                return self.json(w.require_project().data())
+                project=w.require_project()
+                return self.json(dict(project.data(),drafts=BrowserDrafts(project).pending()))
             if path=='/api/results':
                 value=w.require_project().results()
                 raw=json.dumps(value,ensure_ascii=False,indent=2).encode('utf-8')
@@ -259,10 +315,18 @@ class Handler(BaseHTTPRequestHandler):
                 identity=parse_qs(urlsplit(self.path).query).get('id',[''])[0]
                 return self.file(w.require_project().media(identity),'video/mp4',True)
             return self.json({'error':'Not found'},404)
+        except Stopping as error:
+            self.json({'error':str(error),'kind':'workspace_stopping'},409)
         except (ValueError,KeyError,OSError) as error:
             self.json({'error':str(error)},400)
 
     def do_POST(self):
+        try:
+            with self.server.lifetime.activity():return self.post()
+        except Stopping as error:
+            self.json({'error':str(error),'kind':'workspace_stopping'},409)
+
+    def post(self):
         try:
             if not self.allowed_host() or self.headers.get('Origin')!='http://'+self.headers.get('Host','') or self.headers.get('Content-Type')!='application/json':
                 return self.json({'error':'Use the local app window'},403)
@@ -281,6 +345,30 @@ class Handler(BaseHTTPRequestHandler):
             if not self.authorized():
                 return self.json({'error':'Open the app using its launcher'},403)
             w=self.server.workspace
+            if path=='/api/resume':
+                self.server.lifetime.reserve_launch()
+                return self.json({'ready':True})
+            if path=='/api/leave':
+                self.server.lifetime.leave(value.get('tab'),value.get('lease'))
+                return self.json({'left':True})
+            if path=='/api/close-tab':
+                others=self.server.lifetime.close_tab(value.get('tab'))
+                self.json({'other_tabs':others,'stopping':not others})
+                if not others:threading.Thread(target=self.server.shutdown,daemon=True).start()
+                return
+            if path=='/api/checkpoint':
+                with w.lock:return self.json(BrowserDrafts(w.require_project()).update(value))
+            if path=='/api/clear-checkpoint':
+                with w.lock:
+                    project=w.require_project()
+                    if value.get('project_id')!=project.manifest['project_id']:raise ValueError('The active project changed')
+                    BrowserDrafts(project).clear(value.get('client_id'),value.get('sequence'))
+                    return self.json({'cleared':True})
+            if path=='/api/flush-close':
+                with w.lock:
+                    project=w.require_project()
+                    if value.get('project_id')!=project.manifest['project_id']:raise ValueError('The active project changed')
+                    return self.json(project.save_many(value.get('revision'),list(value.get('edits',{}).values())))
             if path.startswith('/matching-api/'):
                 with w.lock:
                     _,_,identity,*parts=path.split('/')
@@ -319,13 +407,15 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Thread(target=self.server.shutdown,daemon=True).start()
                 return
             return self.json({'error':'Not found'},404)
+        except Stopping:
+            raise
         except (ValueError,KeyError,OSError,RuntimeError) as error:
             self.json({'error':str(error)},409 if 'Another tab' in str(error) else 400)
 
 
-def create_service(workspace, port=0):
-    service=ThreadingHTTPServer(('127.0.0.1',port),Handler)
-    service.daemon_threads=True
+def create_service(workspace, port=0, *, auto_close=False, grace=15, startup=60):
+    service=DesktopHTTPServer(('127.0.0.1',port),Handler)
+    service.lifetime=BrowserLifetime(enabled=auto_close,grace=grace,startup=startup)
     service.workspace=workspace
     service.token=secrets.token_urlsafe(32)
     service.cookie_name='SignCorra_'+str(service.server_port)
@@ -366,6 +456,13 @@ def reopen_running(state, project=None, no_browser=False):
         request=urllib.request.Request(base+'/api/open',json.dumps({'path':str(project)}).encode('utf-8'),headers)
         with urllib.request.urlopen(request,timeout=10) as response:
             response.read()
+    request=urllib.request.Request(base+'/api/resume',b'{}',dict(headers,**{'Content-Type':'application/json','Origin':base}))
+    try:
+        with urllib.request.urlopen(request,timeout=2) as response:response.read()
+    except urllib.error.HTTPError as error:
+        if error.code==409:return False
+        if error.code!=404:raise
+    except OSError:return False
     if not no_browser:
         webbrowser.open(base+'/#'+token)
     if sys.stdout:
@@ -379,14 +476,25 @@ def main():
     parser.add_argument('--state-dir',type=Path)
     parser.add_argument('--no-browser',action='store_true')
     parser.add_argument('--headless',action='store_true')
+    parser.add_argument('--keep-alive',action='store_true',help='Keep an unattended/API workspace alive without browser tabs')
+    parser.add_argument('--idle-timeout',type=float,default=15,help='Grace seconds after the last tab closes')
+    parser.add_argument('--startup-timeout',type=float,default=60,help='Seconds allowed for the first browser connection')
     args=parser.parse_args()
     executable=Path(sys.executable).parent if getattr(sys,'frozen',False) else Path.cwd()
     project=args.project
-    if not project and (executable/'project/project.json').is_file():
-        project=executable/'project/project.json'
+    if not project:project=default_project(executable)
     state=args.state_dir or (project.resolve().parent if project else default_state_dir())
-    if reopen_running(state,args.project,args.no_browser):
-        return
+    if args.idle_timeout<.2 or args.startup_timeout<.2:raise ValueError('Timeouts must be at least 0.2 seconds')
+    state.mkdir(parents=True,exist_ok=True)
+    owned=None
+    deadline=time.monotonic()+20
+    while owned is None:
+        if reopen_running(state,args.project,args.no_browser):return
+        candidate=FileLock(state/'workspace.lock')
+        try:candidate.__enter__();owned=candidate
+        except RuntimeError:
+            if time.monotonic()>=deadline:raise RuntimeError('The previous workspace is still finishing. Keep pending work safe and retry shortly.')
+            time.sleep(.1)
     root=None
     dialogs=None
     if not args.headless:
@@ -394,18 +502,23 @@ def main():
             import tkinter as tk
             root=tk.Tk();root.withdraw();
             image=tk.PhotoImage(file=str(HERE/'docs/linked_teal_video_frames.png'));root.iconphoto(True,image);root._logo=image
-            dialogs=NativeDialogs(root)
+            dialogs=NativeDialogs(root,executable)
         except Exception as error:
             raise SystemExit('Native dialogs unavailable. Run with --headless or use a packaged desktop build: '+str(error))
     state.mkdir(parents=True,exist_ok=True)
-    workspace=Workspace(state,dialogs)
+    workspace=Workspace(state,dialogs,executable)
     # A packaged project is the initial suggestion, not a command to discard
     # the last selected project on every launch. Explicit --project still wins.
     if not args.project and workspace.client.data.get('last_project'):
         project=Path(workspace.client.data['last_project'])
     if project and (args.project or project.is_file()):
         workspace.open(project)
-    service=create_service(workspace)
+    preferred=state/'service-port.json'
+    port=json.loads(preferred.read_text()).get('port',0) if preferred.is_file() else 0
+    try:service=create_service(workspace,port,auto_close=not args.keep_alive,grace=args.idle_timeout,startup=args.startup_timeout)
+    except OSError:service=create_service(workspace,0,auto_close=not args.keep_alive,grace=args.idle_timeout,startup=args.startup_timeout)
+    atomic(preferred,{'port':service.server_port})
+    thread=threading.Thread(target=lambda:service.serve_forever(poll_interval=.1),daemon=True);thread.start()
     runtime=state/'runtime.json'
     atomic(runtime,{'pid':os.getpid(),'port':service.server_port,'token':service.token})
     if not args.no_browser:
@@ -414,19 +527,20 @@ def main():
         print('SignCorra ready on loopback port '+str(service.server_port),flush=True)
     try:
         if root:
-            thread=threading.Thread(target=service.serve_forever,daemon=True);thread.start()
             def poll():
                 if thread.is_alive():root.after(200,poll)
                 else:root.quit()
             root.after(200,poll);root.mainloop()
         else:
-            service.serve_forever()
+            while thread.is_alive():thread.join(.2)
     except KeyboardInterrupt:
         pass
     finally:
+        if thread.is_alive():service.shutdown();thread.join()
         service.server_close();workspace.close()
         if runtime.exists():runtime.unlink()
         if root:root.destroy()
+        owned.__exit__()
 
 
 if __name__=='__main__':
