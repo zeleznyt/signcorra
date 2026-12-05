@@ -38,6 +38,7 @@ from matching_workspace import PreparedMatching
 from lifecycle import DesktopHTTPServer,BrowserLifetime,Stopping
 from browser_drafts import BrowserDrafts
 from progress_import import ProgressImport
+from remote_session import RemoteSessions
 
 HERE = Path(__file__).resolve().parent
 
@@ -89,6 +90,7 @@ class Workspace:
         self.lock = threading.RLock()
         self.dialogs = dialogs
         self.server = None
+        self.remote=RemoteSessions(self.state_dir)
 
     def open(self, path):
         with self.lock:
@@ -113,7 +115,7 @@ class Workspace:
             self.project, self.project_lock = candidate, held
             if previous:
                 previous.__exit__()
-            self.client.opened(path, candidate.manifest['title'])
+            self.client.selected(path,candidate.manifest['title'])
             return dict(candidate.data(),drafts=BrowserDrafts(candidate).pending())
 
     def require_project(self):
@@ -122,6 +124,7 @@ class Workspace:
         return self.project
 
     def close(self):
+        self.remote.close()
         with self.lock:
             if self.project_lock:
                 self.project_lock.__exit__()
@@ -300,12 +303,14 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError('Unknown matching request')
             if path=='/api/home':
                 projects=list(w.client.data['recent']);known={p['path'] for p in projects}
+                if w.project and str(w.project.path) not in known:projects.append({'path':str(w.project.path),'title':w.project.manifest['title']});known.add(str(w.project.path))
                 projects.extend(p for p in bundled_projects(w.base_dir) if p['path'] not in known)
                 return self.json(dict(w.client.data,version=(HERE/'VERSION').read_text().strip(),projects=projects,
                                      native_dialogs=w.dialogs is not None,project_area=str(w.base_dir/'projects')))
             if path=='/api/project':
                 project=w.require_project()
                 return self.json(dict(project.data(),drafts=BrowserDrafts(project).pending()))
+            if path=='/api/remote/status':return self.json(w.remote.status())
             if path=='/api/results':
                 value=w.require_project().results(allow_incomplete=parse_qs(urlsplit(self.path).query).get('allow_incomplete')==['1'])
                 raw=json.dumps(value,ensure_ascii=False,indent=2).encode('utf-8')
@@ -391,6 +396,11 @@ class Handler(BaseHTTPRequestHandler):
                     importer=ProgressImport(project)
                     result=importer.preview(value) if path.endswith('/preview') else importer.commit(value)
                     return self.json(result,409 if result.get('stale_preview') else 200)
+            if path=='/api/remote/connect':
+                with w.lock:
+                    w.client.connection(value)
+                    return self.json(w.remote.start(value))
+            if path=='/api/remote/disconnect':return self.json(w.remote.stop())
             if path=='/api/open':
                 location=value.get('path')
                 if not location and w.dialogs:
@@ -400,6 +410,12 @@ class Handler(BaseHTTPRequestHandler):
                 if not location:
                     raise ValueError('Choose a project folder or project.json')
                 return self.json(w.open(location))
+            if path=='/api/start-review':
+                with w.lock:
+                    project=w.require_project()
+                    if value.get('project_id')!=project.manifest['project_id']:raise ValueError('The selected project changed')
+                    w.client.opened(project.path,project.manifest['title'])
+                    return self.json({'started':True})
             if path=='/api/save':
                 with w.lock:
                     project=w.require_project()
@@ -518,8 +534,8 @@ def main():
     workspace=Workspace(state,dialogs,executable)
     # A packaged project is the initial suggestion, not a command to discard
     # the last selected project on every launch. Explicit --project still wins.
-    if not args.project and workspace.client.data.get('last_project'):
-        project=Path(workspace.client.data['last_project'])
+    if not args.project and (workspace.client.data.get('selected_project') or workspace.client.data.get('last_project')):
+        project=Path(workspace.client.data.get('selected_project') or workspace.client.data['last_project'])
     if project and (args.project or project.is_file()):
         workspace.open(project)
     preferred=state/'service-port.json'
@@ -553,6 +569,9 @@ def main():
 
 
 if __name__=='__main__':
+    if len(sys.argv)>1 and sys.argv[1]=='--ssh-worker':
+        from remote_worker import run
+        raise SystemExit(run(Path(sys.argv[2])))
     try:
         main()
     except Exception as error:

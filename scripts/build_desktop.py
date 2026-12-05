@@ -38,6 +38,13 @@ def main():
     command+=['--add-data',str(ROOT/'docs/linked_teal_video_frames.png')+':docs',str(ROOT/'desktop.py')]
     subprocess.run(command,cwd=ROOT,check=True)
     bundle=output/name
+    if os.name=='nt':
+        helper_output=output/'ssh-helper'
+        subprocess.run([sys.executable,'-m','PyInstaller','--noconfirm','--clean','--onedir','--console',
+                        '--name','SignCorraSSH','--contents-directory','app','--distpath',str(helper_output),
+                        '--workpath',str(output/'build-ssh'),'--specpath',str(output/'spec-ssh'),str(ROOT/'remote_worker.py')],cwd=ROOT,check=True)
+        target=bundle/'app/ssh';target.mkdir(parents=True)
+        shutil.copytree(helper_output/'SignCorraSSH',target/'SignCorraSSH')
     tracked=subprocess.check_output(['git','ls-files','-z'],cwd=ROOT).decode().split('\0')
     source=bundle/'app/source';source.mkdir(parents=True)
     manifest={}

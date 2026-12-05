@@ -94,17 +94,20 @@ class DesktopTests(unittest.TestCase):
 
     def test_recent_projects_and_independent_preferences(self):
         self.login()
+        self.request('/api/start-review',{'project_id':self.manifest['project_id']})
         self.request('/api/save',{'revision':0,'preferences':{'reviewer':'Expert A','mode':'advanced','position':1,'speed':.5}})
         catalog,payloads,provider=fixture(self.root)
         build_review(catalog,payloads,provider,self.root/'other',title='Second project')
         self.request('/api/open',{'path':str(self.root/'other')})
+        self.request('/api/start-review',{'project_id':self.workspace.project.manifest['project_id']})
         self.request('/api/save',{'revision':0,'preferences':{'reviewer':'Expert B','mode':'simple','position':0}})
         _,raw=self.request('/api/open',{'path':str(self.path)})
         prefs=json.loads(raw)['progress']['preferences']
         self.assertEqual(prefs['reviewer'],'Expert A');self.assertEqual(prefs['mode'],'advanced');self.assertEqual(prefs['position'],1)
         _,raw=self.request('/api/home');home=json.loads(raw)
         self.assertEqual(len(home['recent']),2)
-        self.assertEqual(home['last_project'],str(self.path.resolve()))
+        self.assertEqual(home['selected_project'],str(self.path.resolve()))
+        self.assertEqual(home['recent'][0]['title'],'Second project')
         self.assertEqual(self.request('/api/open',{'path':str(self.root/'missing/project.json')})[0].status,400)
         self.assertFalse((self.root/'missing').exists())
         self.assertEqual(self.workspace.project.path,self.path.resolve())

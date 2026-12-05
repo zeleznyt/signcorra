@@ -316,3 +316,59 @@ Software-test expert pilots can carry `debug_only: true`. They retain expert-mod
 scope and exports but are explicitly refused by the production adjudication
 importer, even if mistakenly registered. Use a properly frozen/registered final
 assignment for research decisions.
+
+## Selection, opening and playback
+
+Clicking a project highlights/selects it and restores its settings without changing
+its last-opened date or recent-list order. Only Start/Continue reviewing records
+an opening. The last selected project and last reviewed project are separate
+personal settings; selecting an older entry keeps it in place until review starts.
+
+Both modes have one Resume/Pause control that follows actual video playback,
+including individual player controls. Play all from start and Reset remain
+separate in Advanced. Selection markers stay beside their button text.
+
+## Connect to an existing remote server
+
+On the welcome screen expand **Connect to a remote server**. Supply a name,
+frontend hostname, your own SSH username and the absolute shared connection JSON
+path supplied by the deployment operator. Choose **Native OpenSSH**, or **WSL on
+Windows** to reuse Linux-side keys/configuration instead of copying keys into
+Windows. An optional key path selects your own key; blank uses SSH defaults/agent.
+For custom jump-host identities, configure your own OpenSSH configuration as with
+the existing shell/PowerShell connectors. No password/passphrase/key contents are
+saved; profile fields are nonsecret local settings only.
+
+The shared application job must already be running. This GUI does not guess PBS,
+Slurm, storage permissions or deployment start commands. Follow the deployment's
+server launcher guide when the connection file is absent. Only one person needs
+to start a shared server; each reviewer connects with their own frontend account
+and authorized client key.
+
+Choose Connect, then complete password, passphrase and fingerprint prompts in the
+visible SSH console. Frontend password authentication may be available; the
+private service hop requires your authorized key/agent. The app verifies HTTP
+readiness before showing the remote workspace. The remote UI is supplied by the
+running server; its version/features can differ from the local desktop preview.
+Existing shared-server saves, review attribution and conflict handling stay there.
+This does not copy the dataset to your PC or mount remote folders in Explorer.
+
+Keep the console open. Disconnect first lets the loaded frame warn about unsaved
+work before stopping this app's SSH tunnel; a cancelled leave keeps it connected.
+A lost connection leaves the loaded page available so you can preserve its browser
+backup. One SSH connection is shared by this desktop process's remote tabs: save
+work in all of them before Disconnect. Closing the last desktop tab stops its local
+service and owned tunnel after the ordinary grace, **not the shared server job**.
+A launcher heartbeat/cancel file bounds orphaned worker lifetime if the launcher
+crashes. The preferred local tunnel port is retained per profile to keep browser
+recovery storage stable; an occupied port requires a free fallback.
+
+Remote prerequisites are OpenSSH and a usable interactive console. Linux desktop
+launch supports xterm, GNOME Terminal, Konsole or XFCE Terminal. WSL mode requires
+an existing WSL distribution with Python 3 and SSH; key paths refer to that Linux
+environment. Shell-only SSH-agent variables may require an explicit key/passphrase
+or your existing SSH configuration. Native Windows includes the Python console
+helper, so it needs no separate Python install. No new key generation, key copying,
+password storage, SSH host-check bypass or scheduler submission is automatic.
+Automated checks use fake SSH/local HTTP and a separate-origin browser fixture;
+actual Windows/WSL authentication/networking still requires a user-side test.

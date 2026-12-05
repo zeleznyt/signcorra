@@ -16,11 +16,18 @@ class ClientState:
         self.path = Path(path)
         self.data = json.loads(self.path.read_text(encoding='utf-8')) if self.path.exists() else {'recent': [], 'last_project': None, 'reviewer': '', 'connections': []}
 
+    def selected(self,path,title=None):
+        # A highlighted selection is not a review opening and does not reorder
+        # or timestamp the recent list. Remember it independently across relaunch.
+        path=str(Path(path).resolve())
+        if title and not any(entry['path']==path for entry in self.data['recent']):self.data['recent'].append({'path':path,'title':title})
+        self.data['selected_project']=path;self.save()
+
     def opened(self, path, title):
         path = str(Path(path).resolve())
         recent = [p for p in self.data['recent'] if p['path'] != path]
         self.data['recent'] = [{'path': path, 'title': title, 'opened_at': now()}]+recent[:19]
-        self.data['last_project'] = path
+        self.data['last_project'] = path;self.data['selected_project']=path
         self.save()
 
     def reviewer(self, name):

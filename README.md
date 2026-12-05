@@ -4,7 +4,7 @@
 
 # SignCorra
 
-**Sign Correspondence Annotation Tool** · v0.3.0-beta.7
+**Sign Correspondence Annotation Tool** · v0.3.0-beta.8
 
 Compare dictionary-like video resources and record exact video correspondences.
 Built for reviewing lexical overlap in sign-language resources, including low-resource settings.
@@ -43,6 +43,8 @@ computer. Closing the last desktop tab stops its local service after a short
 grace; reopening preserves saved work and offers recovery for unsent drafts.
 Export results supports unfinished progress snapshots; Import progress previews
 changes before restoring them into the same project.
+The welcome screen can connect to an existing remote server using personal SSH
+credentials (native or WSL); [remote desktop guide](docs/OFFLINE_REVIEW.md#connect-to-an-existing-remote-server).
 Source launchers and the full shared annotation interface remain available.
 
 ## Try locally

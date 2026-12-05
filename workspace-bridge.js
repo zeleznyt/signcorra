@@ -37,7 +37,7 @@ window.SIGNCORRA_WORKSPACE={
       '.desktop-workspace [data-number]>small{display:none}',
       '.desktop-workspace [data-number] textarea,.desktop-workspace #notes{min-height:4rem;height:5rem}',
       '.desktop-workspace .video-actions{gap:.2rem}',
-      '.desktop-workspace .video-actions button{padding:.35rem .45rem;font-size:.85rem}',
+      '.desktop-workspace .video-actions button{padding:.35rem .3rem;font-size:.85rem}',
       '.desktop-workspace .video-actions button{min-height:3rem}',
       '.desktop-workspace details{margin:.35rem 0}',
       '.desktop-workspace summary{cursor:pointer;font-size:.9rem}',

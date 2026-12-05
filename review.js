@@ -19,6 +19,7 @@ const tabId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
 const session=window.SignCorraSession?new window.SignCorraSession(tabId):null;
 const checkpoints=window.SignCorraDrafts?new window.SignCorraDrafts('simple-'+tabId,'simple'):null;
 let recovering=false;
+let remoteTimer=null,remoteActive=false,remoteProfileId='';
 function tell(message,error=false){
   if(closed)return;
   $('status').textContent=message;
@@ -141,12 +142,17 @@ function clearMedia(){
   });
   for(const id of ['source-video','reference-video'])$(id).replaceChildren();
 }
+function updateSimplePlaybackToggle(){
+  const playing=videos().some(video=>!video.paused && !video.ended);
+  $('play').textContent=playing?'Pause together':'Resume together';$('play').setAttribute('aria-pressed',String(playing));
+}
 function makeVideo(identity){
   const video=document.createElement('video');
   video.src='/media?id='+encodeURIComponent(identity);video.controls=true;video.preload='auto';
   video.muted=true;video.playsInline=true;video.loop=$('loop').checked;
   const speed=()=>{video.defaultPlaybackRate=Number($('speed').value);video.playbackRate=Number($('speed').value);};
   speed();video.addEventListener('loadedmetadata',speed);video.addEventListener('play',speed);
+  for(const event of ['play','pause','ended'])video.addEventListener(event,updateSimplePlaybackToggle);
   video.onerror=()=>tell('Video unavailable or changed. Keep the project folder complete and contact your coordinator.',true);
   return video;
 }
@@ -217,7 +223,7 @@ function render(){
     $('comment-block').open=!!review().comment;
     $('comment-indicator').textContent=review().comment?'· added':'';
   }
-  drawDecision();
+  drawDecision();updateSimplePlaybackToggle();
 }
 async function navigate(index){
   if(closed || closing || opening || recovering)return;
@@ -288,17 +294,18 @@ function paintRecentProjects(){
   $('recent').replaceChildren();
     [...(home.projects || home.recent)].sort((a,b)=>(b.opened_at || '').localeCompare(a.opened_at || '') || a.title.localeCompare(b.title)).forEach(project=>{
       const button=document.createElement('button'),title=document.createElement('strong'),path=document.createElement('small'),date=document.createElement('small');date.className='recent-date';path.className='recent-path';
-      button.className='recent';const selected=project.path===home.last_project;button.classList.toggle('current',selected);button.setAttribute('aria-current',selected?'true':'false');title.textContent=(selected?'Current · ':'')+project.title;path.textContent=project.path;
+      button.className='recent';const selected=project.path===(home.selected_project || home.last_project);button.classList.toggle('current',selected);button.setAttribute('aria-current',selected?'true':'false');title.textContent=project.title;path.textContent=project.path;
       const stamp=new Date(project.opened_at);date.textContent=project.opened_at && !Number.isNaN(stamp.getTime())?'Last opened: '+stamp.toLocaleString():'Not opened yet';button.append(title,date,path);
       button.onclick=()=>openProject(project.path);$('recent').append(button);
     });
 }
 function populateWelcome(){
+  renderRemoteProfiles();
   $('active-project').hidden=!data;$('active-project').textContent=data?.manifest.title || '';
   $('open-path-controls').hidden=!!home?.native_dialogs;
   $('open').hidden=home?.native_dialogs===false;
   $('selected-project').textContent=data?data.manifest.title:'Choose a project folder';
-  $('selected-path').textContent=data?(home?.last_project || ''):'';
+  $('selected-path').textContent=data?(home?.selected_project || home?.last_project || ''):'';
   $('welcome-reviewer').value=data?(preferences().reviewer || home?.reviewer || ''):(home?.reviewer || '');
   $('welcome-mode').value=data?(preferences().mode || 'simple'):'simple';
   $('start').textContent=data && Object.keys(data.progress.reviews).length?'Continue reviewing':'Start reviewing';
@@ -310,7 +317,7 @@ async function startProject(){
   const name=$('welcome-reviewer').value.trim();if(!name){tell('Enter your annotator name first.',true);return;}
   $('reviewer').value=name;$('mode').value=$('welcome-mode').value;
   persistPreferences();
-  try{await flush();render();}catch(error){tell(error.message,true);}
+  try{await flush();await api('/api/start-review',{project_id:data.manifest.project_id});render();}catch(error){tell(error.message,true);}
 }
 $('welcome-reviewer').oninput=updateWelcome;
 $('welcome-mode').onchange=updateWelcome;
@@ -324,7 +331,8 @@ async function exitWorkspace(){
   if(closed || closing || opening || recovering)return;
   closing=true;disableInputs(true);
   try{
-    await flush();session?.stop();const result=await api('/api/close-tab',{tab:tabId});
+    if(remoteActive && !await leaveRemoteFrame())throw Error('Remote workspace is still open; save its pending work before exiting.');
+    await flush();if(remoteTimer){clearInterval(remoteTimer);remoteTimer=null;}session?.stop();const result=await api('/api/close-tab',{tab:tabId});
     detachMatching();clearMedia();$('home').hidden=true;$('review').hidden=true;$('closed').hidden=false;
     tell(result.other_tabs?'This tab is closed. SignCorra remains open in other tabs.':'All work saved. SignCorra has stopped. You can close this browser tab.');
     closed=true;
@@ -358,8 +366,9 @@ $('speed').onchange=()=>{
 $('loop').onchange=()=>{videos().forEach(video=>video.loop=$('loop').checked);persistPreferences();};
 $('play').onclick=async()=>{
   if(closed || closing || opening || recovering)return;
+  if(videos().some(video=>!video.paused && !video.ended)){videos().forEach(video=>video.pause());updateSimplePlaybackToggle();return;}
   try{await Promise.all(videos().map(video=>{video.defaultPlaybackRate=Number($('speed').value);video.playbackRate=Number($('speed').value);return video.play();}));}
-  catch(error){tell('Playback could not start: '+error.message,true);}
+  catch(error){tell('Playback could not start: '+error.message,true);}finally{updateSimplePlaybackToggle();}
 };
 $('pause').onclick=()=>videos().forEach(video=>video.pause());
 $('reset').onclick=()=>videos().forEach(video=>{video.pause();video.currentTime=0;});
@@ -410,7 +419,14 @@ window.addEventListener('beforeunload',event=>{
     if(token){await api('/api/session',{token});history.replaceState(null,'',location.pathname);}
     session?.start();
     await showHome();
-    try{const active=await api('/api/project');if(active.manifest)await openProject(home.last_project);}catch(_){}
+    try{const active=await api('/api/project');if(active.manifest)await openProject(home.selected_project || home.last_project);}catch(_){}
+    try{
+      const remote=await api('/api/remote/status');
+      if(['starting','authenticating','connected','forwarding'].includes(remote.phase)){
+        $('remote-saved').value=remote.profile_id;$('remote-saved').onchange();$('remote-connect').disabled=true;$('remote-cancel').hidden=false;
+        remoteTimer=setInterval(()=>pollRemote(),1000);await pollRemote();
+      }
+    }catch(_){}
   }catch(error){tell(error.message,true);}
 })();
 
@@ -429,7 +445,7 @@ window.addEventListener('pageshow',()=>{if(!closed)session?.start();});
 window.addEventListener('keydown',event=>{
   if(!['ArrowLeft','ArrowRight'].includes(event.key) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat)return;
   if(event.target?.closest?.('input,textarea,select,video,[contenteditable],[role="textbox"],[role="slider"],dialog'))return;
-  if(closed || closing || opening || recovering || !data || !$('home').hidden || document.querySelector?.('dialog[open]'))return;
+  if(remoteActive || closed || closing || opening || recovering || !data || !$('home').hidden || document.querySelector?.('dialog[open]'))return;
   event.preventDefault();const direction=event.key==='ArrowLeft'?-1:1;
   if(frameActive)$('matching-frame').contentWindow.postMessage({type:'signcorra:navigate',direction,project_id:data.manifest.project_id},location.origin);
   else navigateNeighbor(direction);
@@ -487,3 +503,58 @@ $('apply-progress-import').onclick=async()=>{
   }catch(error){importMessage(error.message+' Refresh the preview if saved work changed.',true);}
   finally{progressImportBusy=false;$('apply-progress-import').disabled=false;}
 };
+
+function renderRemoteProfiles(){
+  const select=$('remote-saved'),chosen=select.value;select.replaceChildren();
+  const empty=document.createElement('option');empty.value='';empty.textContent='New connection';select.append(empty);
+  for(const profile of home?.connections || []){const option=document.createElement('option');option.value=profile.id;option.textContent=profile.name || profile.username+'@'+profile.host;select.append(option);}
+  select.value=chosen;
+}
+$('remote-saved').onchange=()=>{
+  const profile=(home.connections || []).find(profile=>profile.id===$('remote-saved').value) || {};
+  remoteProfileId=profile.id || '';
+  for(const [id,key] of [['remote-name','name'],['remote-host','host'],['remote-user','username'],['remote-endpoint','endpoint'],['remote-key','key_path'],['remote-transport','transport']])$(id).value=profile[key] || (key==='transport'?'native':'');
+};
+async function pollRemote(){
+  try{
+    const status=await api('/api/remote/status');$('remote-message').textContent=status.message || status.phase;
+    if(status.phase==='connected' && !remoteActive){
+      remoteActive=true;clearMedia();detachMatching();$('home').hidden=true;$('review').hidden=true;$('session-controls').hidden=true;$('home-button').hidden=true;
+      $('remote-panel').hidden=false;$('remote-title').textContent=status.name || status.host || $('remote-host').value;$('save-status').textContent='SSH connected';
+      $('remote-frame').src=status.url;$('active-project').textContent=$('remote-title').textContent;$('active-project').hidden=false;
+    }
+    if(['closed','failed'].includes(status.phase)){
+      clearInterval(remoteTimer);remoteTimer=null;$('remote-connect').disabled=false;$('remote-cancel').hidden=false;
+      if(remoteActive){$('save-status').textContent='Connection closed';$('remote-workspace-message').textContent=(status.message || 'Remote connection lost.')+' Preserve any unsent batch backup before disconnecting. The loaded workspace remains available.';}
+    }
+  }catch(error){$('remote-message').textContent=error.message;}
+}
+$('remote-connect').onclick=async()=>{
+  if(remoteTimer || remoteActive)return;
+  try{
+    await flush();
+    const profile={id:remoteProfileId || 'connection-'+Date.now().toString(36),name:$('remote-name').value.trim(),host:$('remote-host').value.trim(),username:$('remote-user').value.trim(),endpoint:$('remote-endpoint').value.trim(),key_path:$('remote-key').value.trim(),transport:$('remote-transport').value};
+    $('remote-connect').disabled=true;$('remote-message').textContent='Opening SSH console. Complete prompts there…';
+    await api('/api/remote/connect',profile);remoteProfileId=profile.id;home=await api('/api/home');renderRemoteProfiles();$('remote-saved').value=profile.id;$('remote-cancel').hidden=false;
+    remoteTimer=setInterval(()=>pollRemote(),1000);await pollRemote();
+  }catch(error){$('remote-connect').disabled=false;$('remote-message').textContent=error.message;}
+};
+async function leaveRemoteFrame(){
+  if(!remoteActive)return true;
+  // Navigate first, while SSH is still alive. The remote frame's own
+  // beforeunload warning can cancel leaving when it has unsaved annotations.
+  return new Promise(resolve=>{
+    const frame=$('remote-frame');let timer;
+    const done=value=>{clearTimeout(timer);frame.removeEventListener('load',loaded);resolve(value);};
+    const loaded=()=>{try{if(frame.contentWindow.location.href==='about:blank')done(true);}catch(_){};};
+    frame.addEventListener('load',loaded);timer=setTimeout(()=>done(false),3000);frame.src='about:blank';
+  });
+}
+async function disconnectRemote(){
+  if(!await leaveRemoteFrame()){$('remote-workspace-message').textContent='Leaving was cancelled or has not finished. Your SSH connection remains open.';return;}
+  if(remoteTimer){clearInterval(remoteTimer);remoteTimer=null;}
+  await api('/api/remote/disconnect');$('remote-panel').hidden=true;remoteActive=false;
+  $('remote-connect').disabled=false;$('remote-cancel').hidden=true;await showHome();
+}
+$('remote-cancel').onclick=()=>disconnectRemote().catch(error=>tell(error.message,true));
+$('remote-disconnect').onclick=()=>disconnectRemote().catch(error=>tell(error.message,true));

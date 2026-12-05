@@ -1,0 +1,134 @@
+"""Interactive OpenSSH worker. No passwords, key bytes or scheduler commands.
+
+Runs in a visible OS console; SSH owns authentication/fingerprint prompts. On
+Windows the console helper can delegate to the user's existing WSL Python/SSH.
+Only nonsecret connection metadata and status live in an owner-only session dir.
+A monotonic lease observing the launcher heartbeat ends orphaned tunnels after
+20 seconds; a cancel marker closes only this worker's SSH processes.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import time
+import urllib.request
+
+
+def atomic(path,value):
+    path=Path(path);temporary=path.with_name(path.name+'.tmp-'+str(os.getpid()))
+    fd=os.open(str(temporary),os.O_CREAT|os.O_TRUNC|os.O_WRONLY,0o600)
+    with os.fdopen(fd,'w',encoding='utf-8') as stream:json.dump(value,stream)
+    os.replace(temporary,path)
+
+
+def validate(profile):
+    allowed={'id','name','host','username','endpoint','key_path','transport'}
+    if not isinstance(profile,dict) or set(profile)-allowed or any(not isinstance(v,str) or len(v)>4096 or '\0' in v for v in profile.values()):raise ValueError('Use nonsecret connection fields only')
+    if not re.fullmatch('[A-Za-z0-9_.-]+',profile.get('host','')) or profile['host'].startswith('-'):raise ValueError('Invalid frontend host')
+    if not re.fullmatch('[A-Za-z0-9_-]+',profile.get('username','')) or profile['username'].startswith('-'):raise ValueError('Invalid SSH username')
+    if not re.fullmatch('/[A-Za-z0-9_./-]+',profile.get('endpoint','')):raise ValueError('Use the absolute shared connection.json path')
+    if profile.get('transport','native') not in ('native','wsl'):raise ValueError('Choose native SSH or WSL')
+    return profile
+
+
+def metadata(value):
+    if not isinstance(value,dict):raise ValueError('Invalid server connection file')
+    for key in ('host','service_user'):
+        if not isinstance(value.get(key),str) or not re.fullmatch('[A-Za-z0-9_.-]+',value[key]) or value[key].startswith('-'):raise ValueError('Invalid server identity')
+    for key in ('http_port','ssh_port'):
+        if type(value.get(key)) is not int or not 1024<=value[key]<=65535:raise ValueError('Invalid server port')
+    if not isinstance(value.get('host_key_fingerprint'),str) or not re.fullmatch('SHA256:[A-Za-z0-9+/=]+',value['host_key_fingerprint']):raise ValueError('Missing server fingerprint')
+    return value
+
+
+def terminate(process):
+    if process.poll() is not None:return
+    if os.name=='nt':subprocess.run(['taskkill','/PID',str(process.pid),'/T','/F'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    else:
+        process.terminate()
+    try:process.wait(timeout=4)
+    except subprocess.TimeoutExpired:process.kill();process.wait(timeout=4)
+
+
+class Lease:
+    def __init__(self,folder):self.folder=folder;self.previous=None;self.changed=time.monotonic()
+    def check(self):
+        if (self.folder/'cancel').exists():raise InterruptedError('Connection closed')
+        try:value=(self.folder/'heartbeat').read_text()
+        except OSError:value=None
+        if value is not None and value!=self.previous:self.previous=value;self.changed=time.monotonic()
+        if time.monotonic()-self.changed>20:raise InterruptedError('Launcher closed; stopping SSH tunnel')
+
+
+def run(folder,ssh_prefix=None):
+    folder=Path(folder);profile=validate(json.loads((folder/'profile.json').read_text(encoding='utf-8')))
+    port=json.loads((folder/'launch.json').read_text())['port']
+    if type(port) is not int or not 1024<=port<=65535:raise ValueError('Invalid local port')
+    lease=Lease(folder);process=None
+    def status(phase,**extra):atomic(folder/'status.json',dict(phase=phase,**extra))
+    try:
+        ssh=ssh_prefix or [shutil.which('ssh') or 'ssh']
+        identity=['-i',profile['key_path'],'-o','IdentitiesOnly=yes'] if profile.get('key_path') else []
+        frontend=profile['username']+'@'+profile['host'];endpoint=profile['endpoint']
+        status('authenticating',message='Complete SSH prompts in the connection window.')
+        print('Connecting to '+frontend+'. Complete any SSH prompts.',flush=True)
+        process=subprocess.Popen(ssh+identity+[frontend,"cat -- '"+endpoint+"'"],stdout=subprocess.PIPE)
+        deadline=time.monotonic()+300
+        while True:
+            lease.check()
+            if time.monotonic()>deadline:raise TimeoutError('Frontend authentication timed out')
+            try:raw,_=process.communicate(timeout=.25);break
+            except subprocess.TimeoutExpired:pass
+        if process.returncode:raise ValueError('Cannot read shared connection file. Check frontend access and whether the server job is running.')
+        if len(raw)>100000:raise ValueError('Server connection file is too large')
+        server=metadata(json.loads(raw))
+        alias='signcorra-'+hashlib.sha256((frontend+'\n'+endpoint+'\n'+server['service_user']).encode()).hexdigest()
+        print('Verify the private server fingerprint: '+server['host_key_fingerprint'],flush=True)
+        print('Private SSH identity: '+alias,flush=True)
+        command=ssh+identity+['-N','-T','-J',frontend,'-p',str(server['ssh_port']),'-o','HostKeyAlias='+alias,'-o','ExitOnForwardFailure=yes','-o','ServerAliveInterval=30','-o','ServerAliveCountMax=3','-L','127.0.0.1:'+str(port)+':127.0.0.1:'+str(server['http_port']),server['service_user']+'@'+server['host']]
+        process=subprocess.Popen(command)
+        url='http://127.0.0.1:'+str(port)+'/'
+        deadline=time.monotonic()+300;ready=False
+        while process.poll() is None:
+            lease.check()
+            if not ready:
+                try:
+                    with urllib.request.urlopen(url+'readyz',timeout=.5) as response:ready=json.load(response).get('ready') is True
+                except (OSError,ValueError):pass
+                if ready:status('connected',url=url,message='SSH connected. The remote workspace is ready.');print('Connected. Keep this console open while reviewing.',flush=True)
+                elif time.monotonic()>deadline:raise TimeoutError('SSH/app readiness timed out. Check the server job and authentication prompts.')
+            time.sleep(.25)
+        if process.returncode:raise ValueError('SSH tunnel exited with code '+str(process.returncode))
+        status('closed',message='SSH connection closed.')
+    except InterruptedError as error:status('closed',message=str(error))
+    except Exception as error:status('failed',message=str(error));print('Connection failed: '+str(error),flush=True);return 1
+    finally:
+        if process is not None:terminate(process)
+    return 0
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('folder',type=Path);args=parser.parse_args()
+    profile=validate(json.loads((args.folder/'profile.json').read_text(encoding='utf-8')))
+    if os.name=='nt' and profile.get('transport')=='wsl':
+        source=Path(sys.executable).parent/'source/remote_worker.py' if getattr(sys,'frozen',False) else Path(__file__).resolve()
+        # Packaged helper is app/ssh/SignCorraSSH: shared source is app/source.
+        if not source.is_file() and getattr(sys,'frozen',False):source=Path(sys.executable).parents[2]/'source/remote_worker.py'
+        convert=lambda path:subprocess.check_output(['wsl.exe','--exec','wslpath','-u',str(path)],text=True).strip()
+        return subprocess.call(['wsl.exe','--exec','python3',convert(source),convert(args.folder)])
+    return run(args.folder)
+
+
+if __name__=='__main__':
+    try:sys.exit(main())
+    except Exception as error:
+        if len(sys.argv)>1:
+            try:atomic(Path(sys.argv[1])/'status.json',{'phase':'failed','message':str(error)})
+            except OSError:pass
+        print('Connection failed: '+str(error),flush=True);sys.exit(1)

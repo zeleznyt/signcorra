@@ -15,6 +15,7 @@ Read module docstrings first: [`catalog.py`](../catalog.py) specifies input/cand
 | `portable.py` / `matching_workspace.py` | Frozen expert or complete matching projects; one pair store for both views |
 | `progress_import.py` | Scope-checked desktop snapshot preview/restore; separate from coordinator adjudication |
 | `browser_drafts.py` / `session.js` | Ordered disk checkpoints, explicit recovery and root-tab presence |
+| `remote_session.py` / `remote_worker.py` | Desktop-owned visible SSH console, metadata validation, heartbeat/cancel and loopback readiness |
 | `remote.py` | Optional tunnel-only sshd + HTTP lifecycle, shared connection file |
 | `scripts/connect.*` | Client frontend authentication separate from service identity |
 | `scripts/export_decisions.py` | Reviewed evidence export; never automatic relabelling |

@@ -58,6 +58,7 @@ jobs:
             python scripts/smoke_desktop.py --executable dist/SignCorra/SignCorra.exe
             python scripts/smoke_lifetime.py --executable dist/SignCorra/SignCorra.exe
             python scripts/smoke_expert_roundtrip.py --executable dist/SignCorra/SignCorra.exe
+            python scripts/smoke_remote_helper.py --executable dist/SignCorra/app/ssh/SignCorraSSH/SignCorraSSH.exe
           else
             python scripts/smoke_desktop.py --executable dist/SignCorra/SignCorra
             python scripts/smoke_lifetime.py --executable dist/SignCorra/SignCorra

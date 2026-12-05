@@ -281,6 +281,7 @@ function video(kind, clip) {
   applyPlaybackSpeed(node);
   node.addEventListener('loadedmetadata',()=>applyPlaybackSpeed(node));
   node.addEventListener('play',()=>applyPlaybackSpeed(node));
+  for(const event of ['play','pause','ended'])node.addEventListener(event,updatePlaybackToggle);
   node.onerror=() => tell('Video unavailable: '+clip+'. Check the server log. First playback may wait for conversion.',true);
   return node;
 }
@@ -363,8 +364,8 @@ function highlights() {
     const number=Number(card.dataset.number),chosen=selected.has(number),isPartial=partial.has(number);
     const status=chosen?'matched':isPartial?'flagged':rejected.has(number) || state().reviewed?'rejected':'pending';
     card.classList.toggle('chosen',chosen);paintStatus(card,status);
-    const button=card.querySelector('[data-match]');if(button){button.setAttribute('aria-pressed',String(chosen));button.textContent=chosen?'Match ✓':'Match';}
-    const noButton=card.querySelector('[data-no]');if(noButton){noButton.setAttribute('aria-pressed',String(rejected.has(number)));noButton.textContent=rejected.has(number)?'No ×':'No';}
+    const button=card.querySelector('[data-match]');if(button){button.setAttribute('aria-pressed',String(chosen));button.textContent=chosen?'Match\u00a0✓':'Match';}
+    const noButton=card.querySelector('[data-no]');if(noButton){noButton.setAttribute('aria-pressed',String(rejected.has(number)));noButton.textContent=rejected.has(number)?'No\u00a0×':'No';}
     const partialButton=card.querySelector('[data-partial]');if(partialButton){partialButton.setAttribute('aria-pressed',String(isPartial));partialButton.textContent=isPartial?'Partial match\u00a0⚑':'Partial match';}
     card.title=chosen?'Matched to this Source clip':isPartial?'Partial match — for expert discussion':status==='rejected'?'Not matched':'Not decided';
   });
@@ -509,7 +510,7 @@ function render() {
     const row=document.createElement('div');row.className='alternative-row';addGroup(row,label,0);$('groups').append(row);
   });
   navigation();highlights();
-  preloadPageVideos();
+  preloadPageVideos();updatePlaybackToggle();
   if(window.SIGNCORRA_WORKSPACE)window.SIGNCORRA_WORKSPACE.layout();
 }
 async function loadBatch(name,clipId=null,discardResolved=false) {
@@ -822,7 +823,16 @@ async function playVideos(fromStart) {
     status.textContent=failed ? failed+' videos could not start. Retry or use individual controls.' : 'Playing all videos. Playback is approximate, not frame-locked.';
   }catch(error){if(request===playbackGeneration)status.textContent=error.message;}
 }
-$('play').onclick=()=>playVideos(false);
+function updatePlaybackToggle(){
+  const nodes=[...document.querySelectorAll('video')];
+  const playing=nodes.some(node=>!node.paused && !node.ended);
+  $('play').textContent=playing?'Pause all':'Resume all';$('play').setAttribute('aria-pressed',String(playing));
+}
+$('play').onclick=()=>{
+  if([...document.querySelectorAll('video')].some(node=>!node.paused && !node.ended)){
+    playbackGeneration++;document.querySelectorAll('video').forEach(node=>node.pause());$('playback-status').textContent='All videos paused.';updatePlaybackToggle();
+  }else playVideos(false);
+};
 $('play-start').onclick=()=>playVideos(true);
 $('reset').onclick=async()=>{
   const request=++playbackGeneration,videos=[...document.querySelectorAll('video')];
@@ -830,7 +840,7 @@ $('reset').onclick=async()=>{
   try{await resetVideos(videos,request);if(request===playbackGeneration)$('playback-status').textContent='All videos paused at the start.';}
   catch(error){if(request===playbackGeneration)$('playback-status').textContent=error.message;}
 };
-$('pause').onclick=()=>{playbackGeneration++;document.querySelectorAll('video').forEach(node=>node.pause());$('playback-status').textContent='All videos paused.';};
+$('pause').onclick=()=>{playbackGeneration++;document.querySelectorAll('video').forEach(node=>node.pause());$('playback-status').textContent='All videos paused.';updatePlaybackToggle();};
 $('export').onclick=async()=>{
   try{await save();if(Object.keys(dirtyClips).length){download(pendingBackup(),'UNSAVED-backup');tell('Downloaded pending edits. Use Import batch backup to restore them.');return;}const result=await api('/api/state/'+batch);download(result,'decisions');}
   catch(error){download({...payload(),batch,schema:'signcorra-pending-backup-v3'},'UNSAVED-backup');tell('Downloaded pending state backup. '+error.message,true);}

@@ -22,6 +22,26 @@ from portable import build_review,build_matching
 ROOT=Path(__file__).resolve().parents[1]
 
 
+class FakeRemote:
+    """Browser lifecycle fixture only: real separate-origin HTTP, no SSH auth."""
+    def __init__(self):
+        from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                raw=(b'{"ready":true}' if self.path=='/readyz' else b'<h1>Remote test workspace</h1><input id="remote-note"><script>onbeforeunload=e=>{if(document.getElementById("remote-note").value){e.preventDefault();e.returnValue="unsaved"}}</script>')
+                self.send_response(200);self.send_header('Content-Length',str(len(raw)));self.end_headers();self.wfile.write(raw)
+            def log_message(self,*args):pass
+        self.server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
+        self.thread=threading.Thread(target=self.server.serve_forever,daemon=True);self.thread.start()
+        self.phase='closed';self.stops=0;self.closed=False;self.profile={}
+    def start(self,profile):self.profile=profile;self.phase='connected';return self.status()
+    def status(self):return {'phase':self.phase,'url':'http://127.0.0.1:'+str(self.server.server_port)+'/','message':self.phase,'name':'Synthetic remote','host':'frontend.invalid','profile_id':self.profile.get('id','')}
+    def stop(self):self.stops+=1;self.phase='closed';return self.status()
+    def close(self):
+        if self.closed:return
+        self.closed=True;self.server.shutdown();self.thread.join();self.server.server_close()
+
+
 def check_tab_lifetime(root,playwright,output):
     """Real Chrome tabs hold leases; unsent work survives a changed port."""
     from playwright.sync_api import expect
@@ -110,6 +130,7 @@ def main():
                 return str(second)
         workspace=Workspace(root/'client',Dialogs(),base_dir=root)
         workspace.open(first)
+        workspace.remote.close();workspace.remote=FakeRemote()
         server=create_service(workspace)
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
         errors=[]
@@ -122,8 +143,8 @@ def main():
                 page.goto('http://127.0.0.1:'+str(server.server_port)+'/#'+server.token)
                 expect(page.locator('#home')).to_be_visible()
                 expect(page.locator('#selected-project')).to_have_text('Synthetic review one')
-                expect(page.locator('#recent .current')).to_contain_text('Current · Synthetic review one')
-                expect(page.locator('#recent .current')).to_contain_text('Last opened:')
+                expect(page.locator('#recent .current')).to_contain_text('Synthetic review one')
+                expect(page.locator('#recent .current')).to_contain_text('Not opened yet')
                 expect(page.locator('#review')).to_be_hidden()
                 expect(page.locator('#start')).to_be_disabled()
                 page.locator('#welcome-reviewer').fill('Synthetic expert')
@@ -154,7 +175,8 @@ def main():
                 page.locator('#speed').select_option('0.5')
                 page.locator('#play').click()
                 page.wait_for_function("Array.from(document.querySelectorAll('video')).every(v=>v.readyState>=2 && v.currentTime>0.1 && v.playbackRate===0.5)")
-                page.locator('#pause').click()
+                page.locator('#play').click()
+                expect(page.locator('#play')).to_have_text('Resume together')
                 page.screenshot(path=str(args.output/'simple.png'),full_page=True)
 
                 page.locator('#mode').select_option('advanced')
@@ -175,6 +197,11 @@ def main():
                 expect(frame.locator('#desktop-tools')).not_to_have_attribute('open','')
                 expect(frame.locator('[data-number]')).to_have_count(2)
                 expect(frame.locator('#speed')).to_have_value('0.5')
+                frame.locator('#play').click()
+                expect(frame.locator('#play')).to_have_text('Pause all')
+                frame.locator('#play').click()
+                expect(frame.locator('#play')).to_have_text('Resume all')
+                expect(frame.locator('#pause')).to_be_hidden()
                 # These are controls in the original viewer.js, not a second grid.
                 if not frame.locator('[data-number="1"] .reference-comments').evaluate('(e)=>e.open'):frame.locator('[data-number="1"] .reference-comments summary').click()
                 expect(frame.locator('[data-number="2"] textarea')).to_be_visible()
@@ -226,8 +253,13 @@ def main():
 
                 page.locator('#home-button').click()
                 expect(page.locator('#welcome-reviewer')).to_have_value('Synthetic expert')
+                before_selection=json.loads(page.evaluate("async()=>JSON.stringify(await (await fetch('/api/home')).json())"))['recent']
                 page.locator('#open').click()
                 expect(page.locator('#selected-project')).to_have_text('Synthetic review two')
+                after_selection=json.loads(page.evaluate("async()=>JSON.stringify(await (await fetch('/api/home')).json())"))['recent']
+                previous_paths={entry['path'] for entry in before_selection}
+                assert [entry for entry in after_selection if entry['path'] in previous_paths]==before_selection
+                assert all('opened_at' not in entry for entry in after_selection if entry['path'] not in previous_paths)
                 page.locator('#welcome-reviewer').fill('Second synthetic expert')
                 page.locator('#welcome-mode').select_option('advanced')
                 page.locator('#start').click()
@@ -313,6 +345,24 @@ def main():
                 expect(frame.locator('#clips button.active')).to_contain_text('2')
 
                 page.locator('#home-button').click()
+                page.locator('#connection-settings summary').click()
+                page.locator('#remote-name').fill('Synthetic remote')
+                page.locator('#remote-host').fill('frontend.invalid')
+                page.locator('#remote-user').fill('reviewer')
+                page.locator('#remote-endpoint').fill('/shared/bridge/connection.json')
+                page.locator('#remote-connect').click()
+                remote_frame=page.frame_locator('#remote-frame')
+                expect(remote_frame.locator('h1')).to_have_text('Remote test workspace')
+                remote_frame.locator('#remote-note').click();remote_frame.locator('#remote-note').fill('Unsaved remote note')
+                page.once('dialog',lambda dialog:dialog.dismiss())
+                page.locator('#remote-disconnect').click()
+                expect(page.locator('#remote-workspace-message')).to_contain_text('cancelled')
+                assert workspace.remote.stops==0
+                page.once('dialog',lambda dialog:dialog.accept())
+                page.locator('#remote-disconnect').click()
+                expect(page.locator('#home')).to_be_visible()
+                assert workspace.remote.stops==1
+                expect(page.locator('#remote-saved')).to_contain_text('Synthetic remote')
                 page.locator('#recent .recent').filter(has_text='Synthetic review one').click()
                 page.locator('#start').click()
                 page.locator('#mode').select_option('advanced')
