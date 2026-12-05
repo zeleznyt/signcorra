@@ -2,7 +2,8 @@
 /** Prepared datasets share one decision store across both views.
  * Simple displays one supplied pair. Advanced groups all supplied references for
  * the source; it cannot broaden manifest scope or restore excluded recordings.
- * Matching source comments are editable; expert initial context stays read-only.
+ * Simple source context is read-only; its one writable comment belongs to the
+ * comparison. Advanced can edit matching source notes; expert baselines stay frozen.
  * Root tabs own presence leases; frames own their own unsent checkpoints.
  * Edits capture their exact pair and reviewer. Serialized saves never replace
  * later local edits with older acknowledgements. Unsent edits stay journaled.
@@ -184,6 +185,7 @@ function navigateNeighbor(direction){return navigate(position+direction);}
 function render(){
   if(closed)return;
   const current=pair(), advanced=$('mode').value==='advanced';
+  $('active-project').hidden=false;$('active-project').textContent=data.manifest.title;
   $('home').hidden=true;$('session-controls').hidden=false;$('home-button').hidden=false;
   $('workspace-export').hidden=!advanced;
   if(advanced){
@@ -205,10 +207,12 @@ function render(){
     $('comment').value=review().comment || '';
     const source=sourceInfo(current.source),editable=data.manifest.purpose==='matching';
     const flags=source.flags || [];
-    $('source-comment').textContent=source.comment || '';$('source-comment').hidden=editable;
-    $('source-editor').value=source.comment || '';$('source-editor').hidden=!editable;
+    const priorReference=data.manifest.baselines?.[current.source]?.state?.pair_comments?.[String(current.number)] || '';
+    const context=[source.comment,priorReference && priorReference!==source.comment?priorReference:''].filter(Boolean).join('\n\n');
+    $('source-comment').textContent=context;$('source-comment').hidden=false;
+    $('source-editor').value=source.comment || '';$('source-editor').hidden=true;
     $('source-flags').textContent=flags.length?'· '+flags.map(flag=>({uncertain:'uncertain',partial_group:'some signers match',multiple_labels:'several labels',unusable:'unusable',no_match:'no match',other:'other issue'}[flag] || flag)).join(', '):'';
-    $('context').hidden=!editable && !source.comment && !flags.length;
+    $('context').hidden=!context && !flags.length;
     $('context').open=!!(source.comment || flags.length);
     $('comment-block').open=!!review().comment;
     $('comment-indicator').textContent=review().comment?'· added':'';
@@ -282,13 +286,15 @@ async function showHome(){
 }
 function paintRecentProjects(){
   $('recent').replaceChildren();
-    (home.projects || home.recent).forEach(project=>{
-      const button=document.createElement('button'),title=document.createElement('strong'),path=document.createElement('small');
-      button.className='recent';title.textContent=project.title;path.textContent=project.path;button.append(title,path);
+    [...(home.projects || home.recent)].sort((a,b)=>(b.opened_at || '').localeCompare(a.opened_at || '') || a.title.localeCompare(b.title)).forEach(project=>{
+      const button=document.createElement('button'),title=document.createElement('strong'),path=document.createElement('small'),date=document.createElement('small');
+      button.className='recent';const selected=project.path===home.last_project;button.classList.toggle('current',selected);button.setAttribute('aria-current',selected?'true':'false');title.textContent=(selected?'Current · ':'')+project.title;path.textContent=project.path;
+      const stamp=new Date(project.opened_at);date.textContent=project.opened_at && !Number.isNaN(stamp.getTime())?'Last opened: '+stamp.toLocaleString():'Not opened yet';button.append(title,date,path);
       button.onclick=()=>openProject(project.path);$('recent').append(button);
     });
 }
 function populateWelcome(){
+  $('active-project').hidden=!data;$('active-project').textContent=data?.manifest.title || '';
   $('open-path-controls').hidden=!!home?.native_dialogs;
   $('open').hidden=home?.native_dialogs===false;
   $('selected-project').textContent=data?data.manifest.title:'Choose a project folder';

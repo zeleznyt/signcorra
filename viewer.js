@@ -267,6 +267,7 @@ function changed(invalidate=true) {
   if(blockedClips.has(id)){saveIndicator('conflict','This clip needs conflict resolution');$('status').textContent='UNSAVED: This clip is preserved as a local draft. Use Recover drafts to resolve it; other clips can still save.';$('status').classList.add('error');}
   else{saveIndicator('pending','Unsaved changes');tell('Changes pending server save…');}
   clearTimeout(timer);timer=setTimeout(()=>save().catch(()=>{}),600);navigation();
+  if(window.SIGNCORRA_WORKSPACE)window.SIGNCORRA_WORKSPACE.layout();
 }
 function applyPlaybackSpeed(node) {
   const rate=Number($('speed').value);
@@ -354,6 +355,7 @@ function navigation() {
   highlights();paintSearchResults();
 }
 function highlights() {
+  document.querySelectorAll('[data-item-flag]').forEach(input=>input.checked=state().flags.includes(input.dataset.itemFlag));
   let selected;try{selected=new Set(selectionNumbers(state(),referenceChoices(catalog,item()).length));}catch(_){return;}
   const partial=new Set(parseNumbers(state().partial_matches || '',referenceChoices(catalog,item()).length));
   const rejected=new Set(state().rejected_numbers || []);
@@ -379,6 +381,13 @@ function ensureWholeItemSelection() {
 function syncSelectionFlags() {
   const refs=referenceChoices(catalog,item());
   synchronizeSelectionFlags(state(),refs,sampledReferences(refs));
+  if(catalog.desktop_project && catalog.review_mode==='matching'){
+    const selected=selectionNumbers(state(),refs.length),partial=parseNumbers(state().partial_matches || '',refs.length);
+    const rejected=new Set(state().rejected_numbers || []);
+    const complete=sampledReferences(refs).every(ref=>rejected.has(ref.number));
+    state().flags=state().flags.filter(flag=>flag!=='no_match');
+    if(!selected.length && !partial.length && complete)state().flags.push('no_match');
+  }
   document.querySelectorAll('[data-item-flag]').forEach(input=>input.checked=state().flags.includes(input.dataset.itemFlag));
 }
 function setSelection(values) {
@@ -399,11 +408,7 @@ function desktopChoice(number,decision) {
   state().matches={'0':[...full].sort((a,b)=>a-b).join(', ')};
   state().partial_matches=[...pending].sort((a,b)=>a-b).join(', ');
   state().rejected_numbers=[...rejected];
-  if(catalog.review_mode==='matching'){
-    syncSelectionFlags();
-    if(!full.size && !pending.size && !state().pending_numbers.length)state().flags=[...new Set([...state().flags,'no_match'])];
-    else state().flags=state().flags.filter(flag=>flag!=='no_match');
-  }
+  if(catalog.review_mode==='matching')syncSelectionFlags();
   changed();highlights();
 }
 function togglePartial(number) {
@@ -440,7 +445,7 @@ function render() {
   [['outcomes','Confirmed outcome',OUTCOME_LABELS],['flags','Expert review / issues',FLAG_LABELS]].forEach(([id,title,labels])=>{
     $(id).replaceChildren();const legend=document.createElement('legend');legend.textContent=title;$(id).append(legend);
     Object.entries(labels).forEach(([key,text])=>{const label=document.createElement('label'),input=document.createElement('input');
-      input.type='checkbox';input.dataset.itemFlag=key;input.checked=decision.flags.includes(key);if(['partial_group','multiple_labels'].includes(key))input.title='Updated automatically from the selected videos';input.onchange=()=>{decision.flags=input.checked?[...new Set([...decision.flags,key])]:decision.flags.filter(flag=>flag!==key);changed();};
+      input.type='checkbox';input.dataset.itemFlag=key;input.checked=decision.flags.includes(key);if(catalog.desktop_project && catalog.review_mode==='matching' && ['no_match','partial_group','multiple_labels'].includes(key)){input.disabled=true;input.title='Calculated automatically from the reference video choices';}if(['partial_group','multiple_labels'].includes(key))input.title='Updated automatically from the selected videos';input.onchange=()=>{decision.flags=input.checked?[...new Set([...decision.flags,key])]:decision.flags.filter(flag=>flag!==key);changed();};
       label.append(input,document.createTextNode(' '+text));$(id).append(label);
     });
   });
@@ -485,10 +490,16 @@ function render() {
       }
       card.append(title,video('reference',ref.clip_id),file,actions);
       if(catalog.desktop_project){
+        const prior=decision.initial_pair_comments?.[ref.number];
+        if(prior){const context=document.createElement('p');context.className='prior-comment';context.textContent='Previous comment: '+prior;card.append(context);}
         const label=document.createElement('details'),summary=document.createElement('summary'),comment=document.createElement('textarea');
         label.className='reference-comments';summary.textContent='Comments'+(decision.pair_comments?.[ref.number]?' · added':'');label.append(summary);comment.value=decision.pair_comments?.[ref.number] || '';comment.maxLength=10000;
         comment.dataset.pairComment=ref.number;
         comment.oninput=()=>{decision.pair_comments ||= {};decision.pair_comments[ref.number]=comment.value;summary.textContent='Comments'+(comment.value?' · added':'');changed(false);};
+        // Expanding one comment reveals all comments in this class row. Use a
+        // synchronous click handler: asynchronous toggle events can race each other.
+        summary.onclick=event=>{event.preventDefault();const open=!label.open;grid.querySelectorAll('.reference-comments').forEach(block=>block.open=open);};
+        label.open=members.some(member=>decision.pair_comments?.[member.number]);
         label.append(comment);card.append(label);
       }
       (decision.expert_reviews || []).filter(r=>r.reference_id===ref.clip_id).forEach(r=>{const note=document.createElement('p');note.className='hint';note.textContent='Expert '+r.reviewer+' · '+r.decision.toUpperCase()+(r.comment?' · '+r.comment:'');card.append(note);});grid.append(card);

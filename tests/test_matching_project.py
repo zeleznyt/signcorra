@@ -48,6 +48,18 @@ class MatchingProjectTests(unittest.TestCase):
         self.assertEqual(state['pair_comments']['1'],'Reference observation')
         self.assertEqual(state['pair_comments'].get('3',''),'')
 
+    def test_automatic_outcomes_follow_saved_simple_decisions(self):
+        pairs=[p for p in self.manifest['pairs'] if p['source']=='source01::x']
+        for pair in pairs:
+            self.project.save({'revision':self.project.progress['revision'],'pair':pair['id'],'decision':'no','comment':'','pair_reviewer':'Tester'})
+        state=self.adapter.payload('0001')['states']['source01::x']
+        self.assertIn('no_match',state['flags'])
+        self.assertIn('no_match',self.project.results()['sources']['source01::x']['flags'])
+        self.project.save({'revision':self.project.progress['revision'],'pair':pairs[0]['id'],'decision':'yes','pair_reviewer':'Tester'})
+        state=self.adapter.payload('0001')['states']['source01::x']
+        self.assertNotIn('no_match',state['flags'])
+        self.assertIn('partial_group',state['flags'])
+
     def test_checkpoint_sequence_tombstone_validation_and_saved_dedup(self):
         store=BrowserDrafts(self.project);pair=self.manifest['pairs'][0]['id']
         edit={'pair':pair,'decision':'no','comment':'Pending','pair_reviewer':'Reviewer'}

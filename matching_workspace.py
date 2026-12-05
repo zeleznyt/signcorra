@@ -78,9 +78,11 @@ class PreparedMatching:
                 if result:reviews[str(pair['number'])]=copy.deepcopy(result)
             editable=self.project.manifest.get('purpose')=='matching'
             source_info=self.project.source_state(source,progress)
+            flags=list(source_info['flags']) if editable else []
             displayed_partial=partial if editable else partial+pending
             states[source]={'matching_mode':'whole_item_v1','matches':{'0':', '.join(map(str,yes))},
-                'partial_matches':', '.join(map(str,displayed_partial)),'pending_numbers':pending,'rejected_numbers':no,'flags':source_info['flags'] if editable else [],
+                'partial_matches':', '.join(map(str,displayed_partial)),'pending_numbers':pending,'rejected_numbers':no,'flags':flags,
+                'initial_pair_comments':copy.deepcopy(self.project.manifest['baselines'][source]['state'].get('pair_comments',{})) if not editable else {},
                 'notes':source_info['comment'],'initial_flags':self.project.manifest['baselines'][source]['state'].get('flags',[]),'source_editable':editable,'source_review':source_info,'pair_comments':comments,'pair_reviews':reviews,
                 'reference_scope':'all_recordings','reviewed':not pending and (editable or not partial)}
         if not states:raise ValueError('Unknown assignment batch')

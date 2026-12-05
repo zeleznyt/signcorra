@@ -390,7 +390,21 @@ class ReviewProject:
         baseline=self.manifest['baselines'][source]['state']
         default={'comment':baseline.get('notes',''),'flags':baseline.get('flags',[]),
                  'reviewer':baseline.get('reviewed_by') or baseline.get('edited_by',''),'updated_at':baseline.get('reviewed_at')}
-        return copy.deepcopy(progress.get('sources',{}).get(source,default))
+        value=copy.deepcopy(progress.get('sources',{}).get(source,default))
+        if self.manifest.get('purpose')=='matching':
+            # Source outcomes are a projection of exact saved pair choices in
+            # either mode. Keep human issue flags and attribution; never mutate
+            # the frozen baseline just to refresh derived checkboxes or exports.
+            pairs=[pair for pair in self.manifest['pairs'] if pair['source']==source]
+            choices={pair['id']:progress['reviews'].get(pair['id'],{}).get('decision') for pair in pairs}
+            group=lambda pair:pair.get('reference_group',pair['reference_label'])
+            groups={group(pair) for pair in pairs if choices[pair['id']]=='yes'}
+            flags=[flag for flag in value['flags'] if flag not in ('partial_group','multiple_labels','no_match')]
+            if len(groups)>1:flags.append('multiple_labels')
+            if any(group(pair) in groups and choices[pair['id']] not in ('yes','partial') for pair in pairs):flags.append('partial_group')
+            if pairs and all(choices[pair['id']]=='no' for pair in pairs):flags.append('no_match')
+            value['flags']=flags
+        return value
 
     def _commit(self, proposed):
         if proposed == self.progress:

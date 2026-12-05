@@ -51,7 +51,7 @@ window.SIGNCORRA_WORKSPACE={
     tools.append(summary,document.querySelector('header'),$('overall-progress'),document.querySelector('.batch-overview'));
     document.body.insertBefore(tools,document.body.firstChild);
     document.querySelector('.batch-overview').open=false;
-    const sourceComments=document.createElement('details'),caption=document.createElement('summary');
+    const sourceComments=document.createElement('section'),caption=document.createElement('h2');
     sourceComments.id='source-comments';caption.textContent='Comments · source';
     const flags=document.createElement('p');flags.id='initial-flags';
     const oldLabel=$('notes').parentElement;$('notes').setAttribute('aria-label','Comments · source');
@@ -67,8 +67,7 @@ window.SIGNCORRA_WORKSPACE={
     const flags=state().source_editable?state().flags:state().initial_flags || [];
     $('initial-flags').textContent=flags.length?'Review flags: '+flags.map(flag=>({...OUTCOME_LABELS,...FLAG_LABELS}[flag] || flag)).join(' · '):'';
     $('initial-flags').hidden=!flags.length;
-    if(this.lastSource!==item().clip_id){comments.open=!!(state().notes || flags.length);this.lastSource=item().clip_id;}
-    comments.querySelector('summary').textContent='Comments · source'+(state().notes?' · added':'');
+    comments.querySelector('h2').textContent='Comments · source'+(state().notes?' · added':'');
   }
 };
 window.addEventListener('message',async event=>{

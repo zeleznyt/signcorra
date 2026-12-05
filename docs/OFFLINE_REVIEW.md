@@ -233,3 +233,26 @@ save error, download a backup before leaving whenever possible.
 A tab cannot restart an executable after its process has exited. Use the launcher
 again after the grace. Forced OS termination or a machine crash before a write
 reaches disk is outside the graceful-close guarantee.
+
+## Comparison question and comments
+
+Simple asks whether the displayed source and reference videos show the same form
+of signing. YES/NO records this exact pair; a match to any candidate reference is
+evidence of a source correspondence, while NO for one reference does not reject
+other candidates. This does not automatically establish a synonym association or
+benchmark scoring rule.
+
+Below the centered answers, previous source/reference comments appear as read-only
+context when present. One always-visible expert comment field records additional
+information about the comparison. It is the same per-pair comment edited in
+Advanced, never a copy that must be synchronized manually. Advanced source comments
+are always visible; expert baseline source context remains read-only. Reference
+comment blocks open together within their class row and start open if that row
+already contains comments. Existing outcomes are derived from matching-project
+choices in either mode, preserving manual uncertainty/unusable/other flags. These derived checkboxes are read-only in prepared matching projects; manual
+review issue flags remain editable. No matching videos is automatic only after
+all supplied references are explicitly NO.
+
+The welcome screen highlights the current project. Its project list shows local
+last-opened dates, newest first; supplied projects not yet opened are labelled as
+such. The header also identifies the active project while reviewing.
