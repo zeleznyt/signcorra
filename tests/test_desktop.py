@@ -199,6 +199,6 @@ class BundleTests(unittest.TestCase):
             build_review(catalog,payloads,provider,root/'projects/two',title='Two')
             self.assertEqual({p['title'] for p in bundled_projects(root)},{'One','Two'})
             (root/'projects/default.json').write_text(json.dumps({'path':'two/project/project.json'}))
-            self.assertEqual(default_project(root),root/'projects/two/project/project.json')
+            self.assertEqual(default_project(root),(root/'projects/two/project/project.json').resolve())
             (root/'projects/default.json').write_text(json.dumps({'path':'../../outside'}))
             with self.assertRaises(ValueError):default_project(root)
