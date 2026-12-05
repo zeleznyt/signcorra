@@ -452,7 +452,12 @@ function showProgressPlan(plan){
     }
     const label=document.createElement('label'),select=document.createElement('select');label.textContent='Resolution ';select.dataset.progressKey=row.key;select.className='progress-resolution';
     for(const [value,text] of [['','Choose a resolution'],['saved','Keep saved'],['incoming','Use imported'],['defer','Defer']]){const option=document.createElement('option');option.value=value;option.textContent=text;select.append(option);}
-    select.value=row.action==='restore'?'incoming':row.action==='keep'?'saved':'';label.append(select);section.append(title,columns,label);$('progress-import-rows').append(section);
+    select.value=row.action==='restore'?'incoming':row.action==='keep'?'saved':'';label.append(select);section.append(title);
+    if(row.kind==='pair'){
+      const pairInfo=data.manifest.pairs.find(pair=>pair.id===row.identity),ids=document.createElement('small');ids.style.cssText='display:block;overflow-wrap:anywhere;color:#526a74';
+      ids.textContent=pairInfo?pairInfo.source+' → '+pairInfo.reference:row.identity;section.append(ids);
+    }
+    section.append(columns,label);$('progress-import-rows').append(section);
   }
   $('apply-progress-import').disabled=false;$('refresh-progress-preview').disabled=false;importMessage(changed.length?'Review the differences, then apply your choices.':'The imported evidence is already saved.');
 }

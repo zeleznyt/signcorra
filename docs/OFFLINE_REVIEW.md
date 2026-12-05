@@ -288,7 +288,7 @@ IDs/number mapping must match; this does not create a project from arbitrary dat
 Completed results for that same project are also supported.
 
 The preview compares saved and imported decisions/comments and editable source
-context. Different nonempty evidence requires an explicit choice: **Keep saved**,
+context. Exact source/reference IDs distinguish clips with identical labels. Different nonempty evidence requires an explicit choice: **Keep saved**,
 **Use imported**, or **Defer**. Blank imported entries default to keeping saved
 answers. Choosing imported explicitly can clear a saved answer. Unchanged rows
 keep their attribution. Source context remains read-only in expert assignments;
