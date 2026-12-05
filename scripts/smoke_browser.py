@@ -144,7 +144,7 @@ def main():
                 expect(page.locator('#home')).to_be_visible()
                 expect(page.locator('#selected-project')).to_have_text('Synthetic review one')
                 expect(page.locator('#recent .current')).to_contain_text('Synthetic review one')
-                expect(page.locator('#recent .current')).to_contain_text('Not opened yet')
+                expect(page.locator('#recent .current')).to_contain_text('Not opened on this device yet')
                 expect(page.locator('#review')).to_be_hidden()
                 expect(page.locator('#start')).to_be_disabled()
                 page.locator('#welcome-reviewer').fill('Synthetic expert')

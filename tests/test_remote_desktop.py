@@ -47,6 +47,20 @@ class RemoteDesktopTests(unittest.TestCase):
             state.opened(first,'One')
             self.assertEqual(state.data['recent'][0]['title'],'One')
 
+    def test_remote_selection_preserves_dates_and_survives_reload(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'client.json';state=ClientState(path)
+            profile={'id':'one','host':'frontend.invalid','username':'reviewer','endpoint':'/shared/bridge/connection.json'}
+            state.connection(profile);state.select_remote('one')
+            self.assertNotIn('remote_opened',state.data)
+            state.opened_remote('one');stamp=state.data['remote_opened']['one']
+            state.select_remote(None);state.select_remote('one')
+            restored=ClientState(path)
+            self.assertEqual(restored.data['selected_remote'],'one')
+            self.assertEqual(restored.data['remote_opened']['one'],stamp)
+            self.assertEqual(restored.data['connections'],[profile])
+            with self.assertRaises(ValueError):state.opened_remote('unknown')
+
     def test_worker_reads_metadata_forwards_ready_and_cancels_owned_ssh(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder=Path(tmp);script=folder/'fake_ssh.py'

@@ -46,5 +46,16 @@ class ClientState:
         self.data['connections'] = [p for p in self.data['connections'] if p['id'] != profile['id']]+[dict(profile)]
         self.save()
 
+    def select_remote(self, identity):
+        if identity is not None and not any(p['id']==identity for p in self.data['connections']):
+            raise ValueError('Saved remote project not found')
+        self.data['selected_remote']=identity;self.save()
+
+    def opened_remote(self, identity):
+        if not any(p['id']==identity for p in self.data['connections']):
+            raise ValueError('Saved remote project not found')
+        self.data.setdefault('remote_opened',{})[identity]=now()
+        self.data['selected_remote']=identity;self.save()
+
     def save(self):
         atomic(self.path, self.data)

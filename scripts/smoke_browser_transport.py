@@ -54,7 +54,22 @@ def main():
                     page.locator('#remote-disconnect').click()
                     expect(page.locator('#home')).to_be_visible()
                     row[transport]='pass'
-                row['status']='pass'
+                expect(page.locator('#recent .current')).to_contain_text('Remote ·')
+                before=page.evaluate("async()=> (await (await fetch('/api/home')).json()).remote_opened")
+                page.locator('#recent .recent').filter(has_text='Local ·').click()
+                expect(page.locator('#local-welcome-settings')).to_be_visible(timeout=15000)
+                page.locator('#recent .recent').filter(has_text='Remote ·').click()
+                expect(page.locator('#start')).to_have_text('Resume remote project')
+                assert page.evaluate("async()=> (await (await fetch('/api/home')).json()).remote_opened")==before
+                page.reload()
+                expect(page.locator('#start')).to_have_text('Resume remote project')
+                expect(page.locator('#recent .current')).to_contain_text('Remote ·')
+                page.locator('#start').click()
+                expect(page.frame_locator('#remote-frame').locator('h1')).to_have_text('Remote test workspace')
+                page.locator('#remote-disconnect').click()
+                expect(page.locator('#home')).to_be_visible()
+                row['welcome_remote_resume']='pass'
+                row['status']='pass' 
             except Exception as error:
                 row['status']='failed';row['error']=str(error);raise
             finally:

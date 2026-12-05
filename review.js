@@ -19,7 +19,7 @@ const tabId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
 const session=window.SignCorraSession?new window.SignCorraSession(tabId):null;
 const checkpoints=window.SignCorraDrafts?new window.SignCorraDrafts('simple-'+tabId,'simple'):null;
 let recovering=false;
-let remoteTimer=null,remoteActive=false,remoteProfileId='',remoteGeneration=0;
+let remoteTimer=null,remoteActive=false,remoteProfileId='',remoteGeneration=0,remoteAttaching=false;
 function tell(message,error=false){
   if(closed)return;
   $('status').textContent=message;
@@ -290,14 +290,27 @@ async function showHome(){
     populateWelcome();tell('Choose your project, name and mode.');
   }catch(error){tell(error.message,true);}
 }
+function remoteSelection(){return (home?.connections || []).find(profile=>profile.id===home?.selected_remote);}
+async function selectRemoteProject(identity){
+  if(opening || closing || recovering || remoteActive)return;
+  opening=true;disableInputs(true);
+  try{
+    await flush();await api('/api/remote/select',{id:identity});home=await api('/api/home');
+    paintRecentProjects();populateWelcome();tell('Remote project selected. Choose Resume remote project to connect.');
+  }catch(error){tell(error.message,true);}
+  finally{opening=false;disableInputs(false);updateWelcome();}
+}
 function paintRecentProjects(){
   $('recent').replaceChildren();
-    [...(home.projects || home.recent)].sort((a,b)=>(b.opened_at || '').localeCompare(a.opened_at || '') || a.title.localeCompare(b.title)).forEach(project=>{
-      const button=document.createElement('button'),title=document.createElement('strong'),path=document.createElement('small'),date=document.createElement('small');date.className='recent-date';path.className='recent-path';
-      button.className='recent';const selected=project.path===(home.selected_project || home.last_project);button.classList.toggle('current',selected);button.setAttribute('aria-current',selected?'true':'false');title.textContent=project.title;path.textContent=project.path;
-      const stamp=new Date(project.opened_at);date.textContent=project.opened_at && !Number.isNaN(stamp.getTime())?'Last opened: '+stamp.toLocaleString():'Not opened yet';button.append(title,date,path);
-      button.onclick=()=>openProject(project.path);$('recent').append(button);
-    });
+  const projects=[...(home.projects || home.recent),...(home.connections || []).map(profile=>({remote:profile.id,title:profile.name || profile.username+'@'+profile.host,path:profile.username+'@'+profile.host+' · '+profile.endpoint,opened_at:home.remote_opened?.[profile.id]}))];
+  projects.sort((a,b)=>(b.opened_at || '').localeCompare(a.opened_at || '') || a.title.localeCompare(b.title)).forEach(project=>{
+    const button=document.createElement('button'),title=document.createElement('strong'),path=document.createElement('small'),date=document.createElement('small');date.className='recent-date';path.className='recent-path';
+    const selected=project.remote?project.remote===home.selected_remote:!home.selected_remote && project.path===(home.selected_project || home.last_project);
+    button.className='recent';button.classList.toggle('current',selected);button.setAttribute('aria-current',selected?'true':'false');
+    title.textContent=(project.remote?'Remote · ':'Local · ')+project.title;path.textContent=project.path;
+    const stamp=new Date(project.opened_at);date.textContent=project.opened_at && !Number.isNaN(stamp.getTime())?'Last opened: '+stamp.toLocaleString():'Not opened on this device yet';button.append(title,date,path);
+    button.onclick=()=>project.remote?selectRemoteProject(project.remote):openProject(project.path);$('recent').append(button);
+  });
 }
 function populateWelcome(){
   renderRemoteProfiles();
@@ -308,11 +321,19 @@ function populateWelcome(){
   $('selected-path').textContent=data?(home?.selected_project || home?.last_project || ''):'';
   $('welcome-reviewer').value=data?(preferences().reviewer || home?.reviewer || ''):(home?.reviewer || '');
   $('welcome-mode').value=data?(preferences().mode || 'simple'):'simple';
-  $('start').textContent=data && Object.keys(data.progress.reviews).length?'Continue reviewing':'Start reviewing';
+  const remote=remoteSelection();
+  $('local-welcome-settings').hidden=!!remote;$('remote-resume-help').hidden=!remote;
+  if(remote){
+    $('selected-project').textContent=remote.name || remote.username+'@'+remote.host;
+    $('selected-path').textContent=remote.username+'@'+remote.host+' · '+remote.endpoint;
+    $('remote-saved').value=remote.id;$('remote-saved').onchange();
+    $('start').textContent='Resume remote project';
+  }else $('start').textContent=data && Object.keys(data.progress.reviews).length?'Continue reviewing':'Start reviewing';
   updateWelcome();
 }
-function updateWelcome(){$('start').disabled=!data || !$('welcome-reviewer').value.trim();}
+function updateWelcome(){$('start').disabled=remoteSelection()?!!remoteTimer || remoteActive:!data || !$('welcome-reviewer').value.trim();}
 async function startProject(){
+  if(remoteSelection()){await $('remote-connect').onclick();return;}
   if(!data || closed || closing || opening)return;
   const name=$('welcome-reviewer').value.trim();if(!name){tell('Enter your annotator name first.',true);return;}
   $('reviewer').value=name;$('mode').value=$('welcome-mode').value;
@@ -419,7 +440,7 @@ window.addEventListener('beforeunload',event=>{
     if(token){await api('/api/session',{token});history.replaceState(null,'',location.pathname);}
     session?.start();
     await showHome();
-    try{const active=await api('/api/project');if(active.manifest)await openProject(home.selected_project || home.last_project);}catch(_){}
+    try{const active=await api('/api/project');if(active.manifest && !home.selected_remote)await openProject(home.selected_project || home.last_project);}catch(_){}
     try{
       const remote=await api('/api/remote/status');
       if(['starting','authenticating','connected','forwarding'].includes(remote.phase)){
@@ -519,7 +540,9 @@ async function pollRemote(){
   const request=remoteGeneration;
   try{
     const status=await api('/api/remote/status');if(request!==remoteGeneration)return;$('remote-message').textContent=status.message || status.phase;
-    if(status.phase==='connected' && !remoteActive){
+    if(status.phase==='connected' && !remoteActive && !remoteAttaching){
+      remoteAttaching=true;
+      await api('/api/remote/opened',{id:status.profile_id});remoteAttaching=false;if(request!==remoteGeneration)return;
       remoteActive=true;clearMedia();detachMatching();$('home').hidden=true;$('review').hidden=true;$('session-controls').hidden=true;$('home-button').hidden=true;
       $('remote-panel').hidden=false;$('remote-title').textContent=status.name || status.host || $('remote-host').value;$('save-status').textContent='SSH connected';
       $('remote-frame').src=status.url;$('active-project').textContent=$('remote-title').textContent;$('active-project').hidden=false;
@@ -528,7 +551,7 @@ async function pollRemote(){
       clearInterval(remoteTimer);remoteTimer=null;$('remote-connect').disabled=false;$('remote-cancel').hidden=false;
       if(remoteActive){$('save-status').textContent='Connection closed';$('remote-workspace-message').textContent=(status.message || 'Remote connection lost.')+' Preserve any unsent batch backup before disconnecting. The loaded workspace remains available.';}
     }
-  }catch(error){$('remote-message').textContent=error.message;}
+  }catch(error){remoteAttaching=false;$('remote-message').textContent=error.message;}
 }
 $('remote-connect').onclick=async()=>{
   if(remoteTimer || remoteActive)return;
@@ -537,7 +560,7 @@ $('remote-connect').onclick=async()=>{
     await flush();
     const profile={id:remoteProfileId || 'connection-'+Date.now().toString(36),name:$('remote-name').value.trim(),host:$('remote-host').value.trim(),username:$('remote-user').value.trim(),endpoint:$('remote-endpoint').value.trim(),key_path:$('remote-key').value.trim(),transport:$('remote-transport').value};
     $('remote-connect').disabled=true;$('remote-message').textContent='Opening SSH console. Complete prompts there…';
-    await api('/api/remote/connect',profile);remoteProfileId=profile.id;home=await api('/api/home');renderRemoteProfiles();$('remote-saved').value=profile.id;$('remote-cancel').hidden=false;
+    await api('/api/remote/connect',profile);await api('/api/remote/select',{id:profile.id});remoteProfileId=profile.id;home=await api('/api/home');renderRemoteProfiles();$('remote-saved').value=profile.id;$('remote-cancel').hidden=false;
     remoteTimer=setInterval(()=>pollRemote(),1000);await pollRemote();
   }catch(error){$('remote-connect').disabled=false;$('remote-message').textContent=error.message;}
 };

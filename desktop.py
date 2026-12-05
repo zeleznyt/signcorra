@@ -400,6 +400,17 @@ class Handler(BaseHTTPRequestHandler):
                 with w.lock:
                     w.client.connection(value)
                     return self.json(w.remote.start(value))
+            if path=='/api/remote/select':
+                with w.lock:
+                    w.client.select_remote(value.get('id'))
+                    return self.json({'selected':True})
+            if path=='/api/remote/opened':
+                with w.lock:
+                    status=w.remote.status()
+                    if status.get('phase')!='connected' or status.get('profile_id')!=value.get('id'):
+                        raise ValueError('Remote workspace is not connected yet')
+                    w.client.opened_remote(value['id'])
+                    return self.json({'opened':True})
             if path=='/api/remote/disconnect':return self.json(w.remote.stop())
             if path=='/api/open':
                 location=value.get('path')
@@ -409,7 +420,9 @@ class Handler(BaseHTTPRequestHandler):
                         return self.json({'cancelled':True})
                 if not location:
                     raise ValueError('Choose a project folder or project.json')
-                return self.json(w.open(location))
+                result=w.open(location)
+                w.client.select_remote(None)
+                return self.json(result)
             if path=='/api/start-review':
                 with w.lock:
                     project=w.require_project()

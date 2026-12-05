@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0-beta.9 — resumable remote projects
+
+- List saved remote deployments beside local projects on the welcome screen.
+- Restore the last selected remote connection and resume with saved nonsecret
+  settings; update opening dates only after verified remote readiness.
+- Clarify that connection-file paths refer to the remote Linux server.
+- Check local API transport, a slow picker and remote resume in Chrome and Firefox.
+
+
 ## 0.3.0-beta.8 — project selection, playback and remote pilot
 
 - Record last-opened dates only when review starts; selecting a project preserves

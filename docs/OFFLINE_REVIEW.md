@@ -375,3 +375,13 @@ helper, so it needs no separate Python install. No new key generation, key copyi
 password storage, SSH host-check bypass or scheduler submission is automatic.
 Automated checks use fake SSH/local HTTP and a separate-origin browser fixture;
 actual Windows/WSL authentication/networking still requires a user-side test.
+
+
+Saved remote connections also appear in the welcome project list, labelled Remote
+alongside Local entries. Selecting an entry restores its connection fields without
+changing its last-opened date; Resume remote project opens the SSH console. Only a
+verified ready connection records an opening. The last selection survives relaunch
+and does not automatically authenticate. Current remote entries represent one
+deployment/connection each, not projects discovered by browsing a cluster. The
+remote server still supplies its own interface and restores its own annotator and
+position settings; local Simple/Advanced settings are not applied to that server.
