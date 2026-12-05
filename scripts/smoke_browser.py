@@ -46,6 +46,8 @@ def check_tab_lifetime(root,playwright,output):
         other.wait_for_timeout(1300);assert thread.is_alive(),'Refresh lost the lease'
         other.locator('#start').click()
         other.route('**/api/save',lambda route:route.abort())
+        def unavailable(*args,**kwargs):raise ValueError('Synthetic annotation storage unavailable')
+        workspace.project.save_many=unavailable
         if not other.locator('#comment-block').evaluate('(e)=>e.open'):other.locator('#comment-block summary').click()
         other.locator('#comment').fill('Durable browser-created draft')
         other.wait_for_function("document.getElementById('status').textContent.startsWith('UNSAVED:')")
