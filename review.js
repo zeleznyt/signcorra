@@ -19,7 +19,7 @@ const tabId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
 const session=window.SignCorraSession?new window.SignCorraSession(tabId):null;
 const checkpoints=window.SignCorraDrafts?new window.SignCorraDrafts('simple-'+tabId,'simple'):null;
 let recovering=false;
-let remoteTimer=null,remoteActive=false,remoteProfileId='';
+let remoteTimer=null,remoteActive=false,remoteProfileId='',remoteGeneration=0;
 function tell(message,error=false){
   if(closed)return;
   $('status').textContent=message;
@@ -516,8 +516,9 @@ $('remote-saved').onchange=()=>{
   for(const [id,key] of [['remote-name','name'],['remote-host','host'],['remote-user','username'],['remote-endpoint','endpoint'],['remote-key','key_path'],['remote-transport','transport']])$(id).value=profile[key] || (key==='transport'?'native':'');
 };
 async function pollRemote(){
+  const request=remoteGeneration;
   try{
-    const status=await api('/api/remote/status');$('remote-message').textContent=status.message || status.phase;
+    const status=await api('/api/remote/status');if(request!==remoteGeneration)return;$('remote-message').textContent=status.message || status.phase;
     if(status.phase==='connected' && !remoteActive){
       remoteActive=true;clearMedia();detachMatching();$('home').hidden=true;$('review').hidden=true;$('session-controls').hidden=true;$('home-button').hidden=true;
       $('remote-panel').hidden=false;$('remote-title').textContent=status.name || status.host || $('remote-host').value;$('save-status').textContent='SSH connected';
@@ -531,6 +532,7 @@ async function pollRemote(){
 }
 $('remote-connect').onclick=async()=>{
   if(remoteTimer || remoteActive)return;
+  remoteGeneration++;
   try{
     await flush();
     const profile={id:remoteProfileId || 'connection-'+Date.now().toString(36),name:$('remote-name').value.trim(),host:$('remote-host').value.trim(),username:$('remote-user').value.trim(),endpoint:$('remote-endpoint').value.trim(),key_path:$('remote-key').value.trim(),transport:$('remote-transport').value};
@@ -555,6 +557,7 @@ async function leaveRemoteFrame(){
 }
 async function disconnectRemote(){
   if(!await leaveRemoteFrame()){$('remote-workspace-message').textContent='Leaving was cancelled or has not finished. Your SSH connection remains open.';return;}
+  remoteGeneration++;
   if(remoteTimer){clearInterval(remoteTimer);remoteTimer=null;}
   await api('/api/remote/disconnect');$('remote-panel').hidden=true;remoteActive=false;
   $('remote-connect').disabled=false;$('remote-cancel').hidden=true;await showHome();

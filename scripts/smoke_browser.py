@@ -360,7 +360,12 @@ def main():
                 assert workspace.remote.stops==0
                 page.once('dialog',lambda dialog:dialog.accept())
                 page.locator('#remote-disconnect').click()
-                expect(page.locator('#home')).to_be_visible()
+                try:expect(page.locator('#home')).to_be_visible()
+                except Exception:
+                    diagnostics=page.evaluate("()=>({remoteActive,remoteGeneration,opening,closing,recovering,blocked,message:document.getElementById('remote-workspace-message').textContent,status:document.getElementById('status').textContent,frame:document.getElementById('remote-frame').src})")
+                    diagnostics.update(stops=workspace.remote.stops,errors=errors,urls=[frame.url for frame in page.frames])
+                    (args.output/'remote-diagnostics.json').write_text(json.dumps(diagnostics,indent=2))
+                    print(json.dumps(diagnostics));raise
                 assert workspace.remote.stops==1
                 expect(page.locator('#remote-saved')).to_contain_text('Synthetic remote')
                 page.locator('#recent .recent').filter(has_text='Synthetic review one').click()
