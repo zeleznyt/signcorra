@@ -137,9 +137,10 @@ support all supplied candidate classes and Match / Partial match / No in Advance
 Their source comments/issues are editable; expert source context is read-only.
 Simple retains YES/NO and displays any existing partial decision without changing
 it merely by switching modes. Matching results use a separate schema and cannot
-be imported as expert adjudications. New resource setup and remote connection dialogs
-are separate planned stages. Saved connection metadata support does not yet
-establish a remote connection. Existing shell/PowerShell connectors remain valid.
+be imported as expert adjudications. New local-resource setup remains a planned
+stage. The welcome screen now connects to existing remote servers using native
+OpenSSH or WSL; see the remote desktop guide below. It does not submit server
+jobs. Existing shell/PowerShell connectors remain valid.
 
 The runtime is unsigned. Windows may show publisher/reputation prompts; managed
 computers may require their normal administrator approval. Test distribution on
