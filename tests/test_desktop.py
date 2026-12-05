@@ -118,6 +118,26 @@ class DesktopTests(unittest.TestCase):
         self.assertTrue(json.loads(raw)['cancelled'])
         self.assertEqual(self.workspace.project.path,self.path.resolve())
 
+    def test_original_matching_page_is_authenticated_and_scope_pinned(self):
+        identity=self.manifest['project_id']
+        path='/matching-api/'+identity
+        self.assertEqual(self.request(path+'/api/catalog',auth=False)[0].status,403)
+        self.login()
+        response,raw=self.request('/matching/?project_id='+identity)
+        self.assertEqual(response.status,200)
+        self.assertIn(b'/workspace-bridge.js',raw)
+        self.assertIn(b'id="groups"',raw)
+        self.assertEqual(self.request('/matching-api/other/api/catalog')[0].status,400)
+        response,raw=self.request(path+'/api/state/0001')
+        state=json.loads(raw)['states']['source01::x']
+        state.update(matches={'0':'3'},partial_matches='',pair_comments={'3':'Shared expert comment'})
+        response,raw=self.request(path+'/api/state/0001',{'revision':0,'catalog_sha256':identity,'reviewer':'Expert','states':{'source01::x':state}})
+        self.assertEqual(response.status,200)
+        _,raw=self.request('/api/project')
+        progress=json.loads(raw)['progress']
+        self.assertEqual(next(iter(progress['reviews'].values()))['comment'],'Shared expert comment')
+        self.assertEqual(self.request(path+'/media/reference/source02%3A%3Aa')[0].status,400)
+
     def test_connection_username_saved_without_secrets(self):
         state=ClientState(self.root/'profile.json')
         profile={'id':'one','host':'frontend.invalid','username':'reviewer01','endpoint':'/shared/project/connection.json','transport':'native','key_path':''}

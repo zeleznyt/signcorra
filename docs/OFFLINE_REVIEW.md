@@ -6,7 +6,8 @@
    app together; launching directly inside a ZIP is not supported.
 2. Open **SignCorra.exe** on Windows. The browser opens locally. No SSH, cluster
    account, Python installation or FFmpeg installation is needed for this package.
-3. Enter your annotator name. The supplied data are already selected. Use **YES**
+3. The welcome screen shows the supplied project. Confirm your annotator name
+   and choose Simple or Advanced, then **Start reviewing**. Use **YES**
    or **NO** for each source/reference comparison and add any useful comment.
 4. **Previous**, **Next** and **Next unfinished** let you revisit comparisons.
    Work saves on this computer. The next launch resumes the same project.
@@ -15,13 +16,19 @@
 6. Use **Save & exit**. The app stops playback and shows a closed screen. Keep the folder until the coordinator confirms import; then
    it can be deleted. Deleting the project also deletes its local progress/history.
 
-Simple and Advanced modes use the same decisions. Simple shows one pair at a
-time. Advanced shows the source once beside all its assigned references, grouped
-by resource and label, with YES/NO and a comment for each reference. It never
+Simple and Advanced modes use the same decisions and revision history. Simple
+shows one pair at a time. Advanced reuses the original matching page, with the
+source on the left and reference-class rows on the right, plus navigation, search
+and synchronized-start controls. Expert assignments use YES/NO and a comment
+per reference; original source notes are read-only context. It never
 broadens the assignment. Changing mode or
 annotator preference does not reattribute earlier decisions. If another expert
 edits a decision/comment, its latest attribution changes and prior versions remain
 in local history. A comment without YES/NO does not complete the comparison.
+
+The welcome screen lists recent projects and lets you choose the annotator and
+mode before starting. Choosing a project restores its settings without entering
+review immediately. Start/Continue reviewing opens the selected mode.
 
 Recent projects let you switch between supplied projects. Each remembers its own
 annotator, mode, last comparison, speed and loop settings. **Open project** uses a
@@ -122,8 +129,8 @@ expert. Other OS versions/architectures need separate validation.
 
 ## Preview scope and next stages
 
-The desktop beta opens **prepared review projects**. Its Advanced view groups
-the assigned reference videos beside their source; the full resource-matching editor remains
+The desktop beta opens **prepared review projects**. Advanced reuses the original
+matching interface, restricted to assigned reference videos; the full resource-matching editor remains
 the shared/server interface. New resource setup and remote connection dialogs
 are separate planned stages. Saved connection metadata support does not yet
 establish a remote connection. Existing shell/PowerShell connectors remain valid.
@@ -142,3 +149,23 @@ running. Use Save & exit to stop it, or double-click the launcher to reopen it.
 
 Synthetic pilot clips test the software, not linguistic decisions. A static colour
 clip in an older pilot is intentional test media, not a missing research video.
+
+
+## Switching modes and updating the runtime
+
+Mode changes, Projects, final export and Save & exit first ask Advanced to flush
+its pending writes. The shell rereads the same saved pair records before opening
+Simple. A failed or conflicted save keeps Advanced mounted; preserve its pending
+backup rather than closing the browser. The Advanced batch-backup control is a
+recovery/diagnostic copy; the header's Finish & export results produces the final
+expert-results JSON used for coordinator import.
+
+Both modes preserve original reference numbers, including gaps. Baseline recordings
+outside the assignment are not displayed, served or judged. A group edit validates
+all comparisons before one history revision. Changing view or name preferences
+never transfers credit for unchanged decisions to the current editor.
+
+A runtime upgrade does not require replacing project metadata or videos. Keep a
+backup of the existing project and replace only the executable/app runtime, or
+open the old project folder from a separately extracted new runtime after closing
+the old app. Do not copy a fresh demo project's metadata over real saved work.

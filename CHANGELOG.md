@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0-beta.3 — welcome and shared matching workspace
+
+- Launch to a welcome screen with project selection, annotator name and mode.
+- Reuse the original matching page for Advanced; both modes write the same
+  pair records and preserve comments, attribution and revision history.
+- Pin embedded API/media requests to the immutable project identity; preserve
+  original reference numbers while hiding unavailable, unassigned recordings.
+- Flush Advanced work before mode/project changes, export or exit. A failed
+  save keeps its page available for recovery.
+- Validate a grouped source edit fully before one durable revision.
+
+
 ## 0.3.0-beta.2 — desktop pilot fixes
 
 - Advanced review displays the source once and assigned reference cards grouped

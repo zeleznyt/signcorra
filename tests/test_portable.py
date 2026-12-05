@@ -104,6 +104,19 @@ class PortableTests(unittest.TestCase):
         self.assertEqual(result['revision'],11)
         self.assertEqual(orphan.read_text(),'{"preserved":true}')
 
+    def test_grouped_save_validates_every_pair_before_one_revision(self):
+        self.build()
+        p=ReviewProject(self.output/'project/project.json')
+        ids=list(p.pairs)
+        with self.assertRaises(ValueError):
+            p.save_many(0,[{'pair':ids[0],'decision':'yes','pair_reviewer':'Expert'},
+                           {'pair':ids[1],'decision':'invalid','pair_reviewer':'Expert'}])
+        self.assertEqual(p.progress['revision'],0)
+        self.assertFalse(p.progress_path.exists())
+        p.save_many(0,[{'pair':identity,'decision':'yes','pair_reviewer':'Expert'} for identity in ids])
+        self.assertEqual(p.progress['revision'],1)
+        self.assertEqual(len(list((p.path.parent/'history').glob('*.json'))),1)
+
     def test_existing_output_and_second_writer_are_protected(self):
         self.build()
         with self.assertRaises(FileExistsError):

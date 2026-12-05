@@ -9,7 +9,9 @@
 const $ = id => document.getElementById(id);
 let data=null, home=null, position=0, chain=Promise.resolve(), pending=0, blocked=false;
 let closed=false, closing=false, opening=false, journal={}, journalKey='';
-const commentTimers=new Map(), cards=new Map();
+const commentTimers=new Map();
+let frameActive=false,frameReady=null,resolveFrame=null;
+const frameRequests=new Map();
 const tabId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
 function tell(message,error=false){
   if(closed)return;
@@ -66,7 +68,37 @@ function stageComment(identity,comment){
     commentTimers.delete(identity);enqueue(body).catch(()=>{});
   },500));
 }
+async function flushMatching(){
+  if(!frameActive)return;
+  let readyTimeout;
+  try{await Promise.race([frameReady,new Promise((_,reject)=>{readyTimeout=setTimeout(()=>reject(Error('Advanced is still loading. Check its message before leaving.')),30000);})]);}
+  finally{clearTimeout(readyTimeout);}
+  const requestId=Date.now().toString(36)+Math.random().toString(36).slice(2);
+  await new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>{frameRequests.delete(requestId);reject(Error('Advanced did not confirm saving. Keep this page open and download a backup.'));},30000);
+    frameRequests.set(requestId,{resolve,reject,timer});
+    $('matching-frame').contentWindow.postMessage({type:'signcorra:flush',request_id:requestId,project_id:data.manifest.project_id},location.origin);
+  });
+  const fresh=await api('/api/project');
+  data.progress=fresh.progress;position=data.progress.preferences.position;
+  $('speed').value=String(preferences().speed);$('loop').checked=preferences().loop;
+}
+function detachMatching(){
+  if(!frameActive)return;
+  $('matching-frame').src='about:blank';frameActive=false;frameReady=null;
+  $('matching-panel').hidden=true;
+}
+window.addEventListener('message',event=>{
+  if(event.origin!==location.origin || event.source!==$('matching-frame').contentWindow || event.data?.project_id!==data?.manifest.project_id)return;
+  if(event.data.type==='signcorra:ready'){resolveFrame?.();return;}
+  if(event.data.type==='signcorra:flushed'){
+    const pending=frameRequests.get(event.data.request_id);if(!pending)return;
+    clearTimeout(pending.timer);frameRequests.delete(event.data.request_id);
+    event.data.error?pending.reject(Error(event.data.error)):pending.resolve();
+  }
+});
 async function flush(){
+  await flushMatching();
   // A grouped view can have drafts for several reference comments.
   for(const identity of [...commentTimers.keys()]){
     clearCommentTimer(identity);if(journal[identity])enqueue(journal[identity]).catch(()=>{});
@@ -84,8 +116,7 @@ function clearMedia(){
   videos().forEach(video=>{
     video.pause();video.onerror=null;video.removeAttribute('src');video.load();
   });
-  for(const id of ['source-video','reference-video','advanced-source-video','reference-groups'])$(id).replaceChildren();
-  cards.clear();
+  for(const id of ['source-video','reference-video'])$(id).replaceChildren();
 }
 function makeVideo(identity){
   const video=document.createElement('video');
@@ -100,20 +131,12 @@ function drawProgress(){
   const rows=data.manifest.pairs, done=rows.filter(p=>['yes','no'].includes(review(p.id).decision)).length;
   $('progress').textContent='Reviewed '+done+' / '+rows.length+' · Remaining '+(rows.length-done);
   $('progress-bar').max=rows.length;$('progress-bar').value=done;
-  $('queue').replaceChildren();
-  rows.forEach((p,index)=>{
-    const button=document.createElement('button'), decision=review(p.id).decision;
-    button.className=(decision || 'pending')+(index===position?' current':'');
-    button.textContent=(index+1)+(decision==='yes'?' ✓':decision==='no'?' ×':'');
-    button.title=p.source_labels.join(' / ')+' · '+p.reference_label;
-    button.onclick=()=>navigate(index);$('queue').append(button);
-  });
+
 }
 function decisionText(decision){return decision==='yes'?'Matched':decision==='no'?'Not matched':'Awaiting your decision';}
 function updateReviewerControls(){
   const disabled=!$('reviewer').value.trim() || closed || closing || opening;
   for(const id of ['yes','no','comment'])$(id).disabled=disabled;
-  for(const card of cards.values())for(const key of ['yes','no','comment'])card[key].disabled=disabled;
 }
 function drawDecision(){
   const current=review();
@@ -122,15 +145,6 @@ function drawDecision(){
     $(decision).setAttribute('aria-pressed',String(current.decision===decision));
   }
   $('pair-status').textContent=decisionText(current.decision);
-  for(const [identity,card] of cards){
-    const value=review(identity).decision;
-    card.root.className='reference-card '+(value || 'pending');
-    card.status.textContent=decisionText(value);
-    for(const decision of ['yes','no']){
-      card[decision].classList.toggle('selected',value===decision);
-      card[decision].setAttribute('aria-pressed',String(value===decision));
-    }
-  }
   drawProgress();updateReviewerControls();
 }
 function choosePair(identity,decision,comment){
@@ -140,65 +154,29 @@ function choosePair(identity,decision,comment){
   enqueue(captureEdit(identity,decision,comment)).catch(()=>{});
   drawDecision();
 }
-function renderAdvanced(){
-  const current=pair(), assigned=data.manifest.pairs.filter(p=>p.source===current.source), groups=new Map();
-  $('advanced-source-label').textContent='Source · '+current.source_labels.join(' / ');
-  $('advanced-source-video').append(makeVideo(current.source));
-  $('advanced-source-comment').textContent=current.source_comment || '';
-  $('reference-count').textContent=assigned.length+' assigned reference video'+(assigned.length===1?'':'s');
-  assigned.forEach(p=>{
-    const key=JSON.stringify([p.reference_resource || '',p.reference_label]);
-    if(!groups.has(key)){
-      const section=document.createElement('section'), heading=document.createElement('h3'), grid=document.createElement('div');
-      section.className='reference-group';grid.className='reference-grid';
-      heading.textContent=[p.reference_resource,p.reference_label].filter(Boolean).join(' · ');
-      section.append(heading,grid);$('reference-groups').append(section);groups.set(key,grid);
-    }
-    const root=document.createElement('article'), caption=document.createElement('h4'), status=document.createElement('span');
-    const actions=document.createElement('div'), label=document.createElement('label'), comment=document.createElement('textarea');
-    caption.textContent='Reference #'+p.number+' · '+p.speaker;
-    actions.className='actions';status.className='save';
-    comment.value=review(p.id).comment || '';comment.maxLength=10000;comment.placeholder='Optional comment';
-    label.textContent='Comment ';label.append(comment);
-    const card={root,status,comment};
-    for(const decision of ['yes','no']){
-      const button=document.createElement('button');button.textContent=decision.toUpperCase();button.className='decision '+decision;
-      button.onclick=()=>choosePair(p.id,decision,comment.value);actions.append(button);card[decision]=button;
-    }
-    comment.oninput=()=>stageComment(p.id,comment.value);
-    root.append(caption,makeVideo(p.reference),actions,status,label);groups.get(key).append(root);cards.set(p.id,card);
-  });
-}
-function sourcePositions(){
-  const seen=new Set(),positions=[];
-  data.manifest.pairs.forEach((value,index)=>{if(!seen.has(value.source)){seen.add(value.source);positions.push(index);}});
-  return positions;
-}
 function updateNavigation(){
-  const advanced=$('mode').value==='advanced';
-  let index=position,total=data.manifest.pairs.length;
-  if(advanced){const starts=sourcePositions();index=starts.findIndex(start=>data.manifest.pairs[start].source===pair().source);total=starts.length;}
-  $('position').textContent=(advanced?'Source ':'Comparison ')+(index+1)+' / '+total;
-  $('previous').textContent=advanced?'← Previous source':'← Previous';
-  $('next').textContent=advanced?'Next source →':'Next →';
-  $('previous').disabled=index===0;$('next').disabled=index===total-1;
+  $('position').textContent='Comparison '+(position+1)+' / '+data.manifest.pairs.length;
+  $('previous').disabled=position===0;$('next').disabled=position===data.manifest.pairs.length-1;
 }
-function navigateNeighbor(direction){
-  if(closed || closing || opening)return;
-  if($('mode').value!=='advanced')return navigate(position+direction);
-  const starts=sourcePositions(),index=starts.findIndex(start=>data.manifest.pairs[start].source===pair().source)+direction;
-  if(index>=0 && index<starts.length)return navigate(starts[index]);
-}
+function navigateNeighbor(direction){return navigate(position+direction);}
 function render(){
   if(closed)return;
   const current=pair(), advanced=$('mode').value==='advanced';
-  $('home').hidden=true;$('review').hidden=false;$('project-title').textContent=data.manifest.title;
+  $('home').hidden=true;$('session-controls').hidden=false;$('home-button').hidden=false;
+  $('workspace-export').hidden=!advanced;
+  if(advanced){
+    clearMedia();$('review').hidden=true;$('matching-panel').hidden=false;
+    if(!frameActive){
+      frameActive=true;frameReady=new Promise(resolve=>{resolveFrame=resolve;});
+      $('matching-frame').src='/matching/?project_id='+encodeURIComponent(data.manifest.project_id);
+    }
+    tell('Advanced matching workspace · '+data.manifest.title);
+    return;
+  }
+  detachMatching();$('review').hidden=false;$('project-title').textContent=data.manifest.title;
   updateNavigation();
-  $('advanced').hidden=!advanced;$('advanced-comparison').hidden=!advanced;$('simple-comparison').hidden=advanced;
-  $('identities').textContent=current.source+' · assigned references only';
   clearMedia();
-  if(advanced)renderAdvanced();
-  else{
+  {
     $('source-label').textContent='Source · '+current.source_labels.join(' / ');
     $('reference-label').textContent='Reference · '+current.reference_label+' · '+current.speaker;
     $('source-video').append(makeVideo(current.source));$('reference-video').append(makeVideo(current.reference));
@@ -235,27 +213,53 @@ async function openProject(path){
     journalKey='SignCorra-portable-'+data.manifest.project_id+'-'+tabId;
     $('reviewer').value=preferences().reviewer || home.reviewer || '';$('mode').value=preferences().mode || 'simple';
     $('speed').value=String(preferences().speed || 1);$('loop').checked=preferences().loop!==false;
-    $('recovery').hidden=!journalEntries().length;render();
-    tell($('reviewer').value?'Project opened. Work saves on this computer.':'Enter your annotator name to start reviewing.');
+    $('recovery').hidden=!journalEntries().length;
+    home=await api('/api/home');paintRecentProjects();
+    detachMatching();clearMedia();$('review').hidden=true;$('home').hidden=false;
+    $('session-controls').hidden=true;$('home-button').hidden=true;populateWelcome();
+    tell('Project selected. Confirm your name and mode, then start reviewing.');
   }catch(error){tell(error.message,true);}
   finally{
     opening=false;
-    if(!closed){disableInputs(false);updateReviewerControls();if(data)updateNavigation();}
+    if(!closed){disableInputs(false);updateReviewerControls();updateWelcome();if(data)updateNavigation();}
   }
 }
 async function showHome(){
   if(closed || closing || opening)return;
   try{
     await flush();home=await api('/api/home');$('version').textContent='v'+home.version;
-    clearMedia();$('home').hidden=false;$('review').hidden=true;$('continue').disabled=!home.last_project;$('recent').replaceChildren();
+    detachMatching();clearMedia();$('home').hidden=false;$('review').hidden=true;$('session-controls').hidden=true;$('home-button').hidden=true;$('continue').disabled=!home.last_project;$('recent').replaceChildren();
+    paintRecentProjects();
+    populateWelcome();tell('Choose your project, name and mode.');
+  }catch(error){tell(error.message,true);}
+}
+function paintRecentProjects(){
+  $('recent').replaceChildren();
     home.recent.forEach(project=>{
       const button=document.createElement('button'),title=document.createElement('strong'),path=document.createElement('small');
       button.className='recent';title.textContent=project.title;path.textContent=project.path;button.append(title,path);
       button.onclick=()=>openProject(project.path);$('recent').append(button);
     });
-    tell('Choose a project.');
-  }catch(error){tell(error.message,true);}
 }
+function populateWelcome(){
+  $('selected-project').textContent=data?data.manifest.title:'Choose a project folder';
+  $('selected-path').textContent=data?(home?.last_project || ''):'';
+  $('welcome-reviewer').value=data?(preferences().reviewer || home?.reviewer || ''):(home?.reviewer || '');
+  $('welcome-mode').value=data?(preferences().mode || 'simple'):'simple';
+  $('start').textContent=data && Object.keys(data.progress.reviews).length?'Continue reviewing':'Start reviewing';
+  updateWelcome();
+}
+function updateWelcome(){$('start').disabled=!data || !$('welcome-reviewer').value.trim();}
+async function startProject(){
+  if(!data || closed || closing || opening)return;
+  const name=$('welcome-reviewer').value.trim();if(!name){tell('Enter your annotator name first.',true);return;}
+  $('reviewer').value=name;$('mode').value=$('welcome-mode').value;
+  persistPreferences();
+  try{await flush();render();}catch(error){tell(error.message,true);}
+}
+$('welcome-reviewer').oninput=updateWelcome;
+$('welcome-mode').onchange=updateWelcome;
+$('start').onclick=startProject;
 function download(value,name){
   const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'})), link=document.createElement('a');
   link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -266,7 +270,7 @@ async function exitWorkspace(){
   closing=true;disableInputs(true);
   try{
     await flush();await api('/api/shutdown',{});
-    clearMedia();$('home').hidden=true;$('review').hidden=true;$('closed').hidden=false;
+    detachMatching();clearMedia();$('home').hidden=true;$('review').hidden=true;$('closed').hidden=false;
     tell('All work saved. SignCorra has stopped. You can close this browser tab.');
     closed=true;
   }catch(error){
@@ -284,10 +288,13 @@ $('next-pending').onclick=()=>{
   tell('Every comparison has a YES/NO decision. You can export the results.');
 };
 $('reviewer').oninput=updateReviewerControls;
-$('reviewer').onchange=()=>{updateReviewerControls();persistPreferences();};
+$('reviewer').onchange=async()=>{
+  try{await flush();updateReviewerControls();persistPreferences();await chain;if(blocked)throw Error('Settings were not saved. Keep this page open.');if(frameActive){detachMatching();render();}}
+  catch(error){tell(error.message,true);}
+};
 $('mode').onchange=async()=>{
   if(!data || closed || closing || opening)return;
-  try{await flush();persistPreferences();render();tell($('mode').value==='advanced'?'Advanced: compare all assigned references for this source.':'Simple: review one comparison at a time.');}
+  try{await flush();persistPreferences();await chain;if(blocked)throw Error('Settings were not saved. Keep this page open.');render();tell($('mode').value==='advanced'?'Advanced matching workspace.':'Simple: review one comparison at a time.');}
   catch(error){$('mode').value=preferences().mode;tell(error.message,true);}
 };
 $('speed').onchange=()=>{
@@ -303,6 +310,7 @@ $('pause').onclick=()=>videos().forEach(video=>video.pause());
 $('reset').onclick=()=>videos().forEach(video=>{video.pause();video.currentTime=0;});
 $('home-button').onclick=showHome;$('continue').onclick=()=>openProject(home.last_project);
 $('open').onclick=()=>openProject(null);$('open-path').onclick=()=>openProject($('project-path').value);
+$('workspace-export').onclick=()=>$('export').onclick();
 $('export').onclick=async()=>{
   if(closed || closing || opening)return;
   try{await flush();const value=await api('/api/results');download(value,'SignCorra-results-'+data.manifest.project_id.slice(0,8)+'.json');tell('Results exported. Send the JSON file to your coordinator and keep it outside this review folder.');}

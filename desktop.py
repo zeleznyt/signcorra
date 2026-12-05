@@ -33,6 +33,7 @@ import webbrowser
 from client_state import ClientState
 from file_lock import FileLock
 from portable import ReviewProject, atomic, now, validate_manifest
+from matching_workspace import PreparedMatching
 
 HERE = Path(__file__).resolve().parent
 
@@ -225,6 +226,25 @@ class Handler(BaseHTTPRequestHandler):
             if not self.authorized():
                 return self.json({'error':'Open this workspace using SignCorra.exe or the launcher'},403)
             w=self.server.workspace
+            if path=='/matching/':
+                raw=(HERE/'viewer.html').read_text(encoding='utf-8').replace('<script src="/viewer.js">','<script src="/workspace-bridge.js"></script><script src="/viewer.js">').encode('utf-8')
+                self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(raw)));self.end_headers();self.wfile.write(raw);return
+            if path in ('/viewer.js','/workspace-bridge.js'):
+                return self.file(HERE/path[1:],'text/javascript; charset=utf-8')
+            if path.startswith('/matching-api/'):
+                _,_,identity,*parts=path.split('/')
+                project=w.require_project()
+                if identity!=project.manifest['project_id']:raise ValueError('The active project changed')
+                adapter=PreparedMatching(project);route='/'+ '/'.join(parts)
+                if route=='/api/catalog':return self.json(adapter.catalog((HERE/'VERSION').read_text().strip()))
+                if route=='/api/settings':return self.json(project.data())
+                if route=='/api/recovery/pending':return self.json([])
+                if route.startswith('/api/state/'):return self.json(adapter.payload(route[len('/api/state/'):]))
+                if route.startswith('/media/'):
+                    _,_,kind,clip=route.split('/')
+                    from urllib.parse import unquote
+                    return self.file(adapter.media(kind,unquote(clip)),'video/mp4',True)
+                raise ValueError('Unknown matching request')
             if path=='/api/home':
                 return self.json(dict(w.client.data,version=(HERE/'VERSION').read_text().strip()))
             if path=='/api/project':
@@ -260,6 +280,15 @@ class Handler(BaseHTTPRequestHandler):
             if not self.authorized():
                 return self.json({'error':'Open the app using its launcher'},403)
             w=self.server.workspace
+            if path.startswith('/matching-api/'):
+                with w.lock:
+                    _,_,identity,*parts=path.split('/')
+                    project=w.require_project()
+                    if identity!=project.manifest['project_id']:raise ValueError('The active project changed')
+                    adapter=PreparedMatching(project);route='/'+ '/'.join(parts)
+                    if route.startswith('/api/state/'):return self.json(adapter.save(route[len('/api/state/'):],value))
+                    if route=='/api/settings':return self.json(adapter.settings(value))
+                    raise ValueError('Unsupported action for a prepared expert assignment')
             if path=='/api/open':
                 location=value.get('path')
                 if not location and w.dialogs:
@@ -270,12 +299,13 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError('Choose a project folder or project.json')
                 return self.json(w.open(location))
             if path=='/api/save':
-                project=w.require_project()
-                if 'project_id' in value and value['project_id']!=project.manifest['project_id']:
-                    raise ValueError('The active project changed. Preserve unsent work and reopen the correct project.')
-                result=project.save(value)
-                w.client.reviewer(result['preferences']['reviewer'])
-                return self.json(result)
+                with w.lock:
+                    project=w.require_project()
+                    if 'project_id' in value and value['project_id']!=project.manifest['project_id']:
+                        raise ValueError('The active project changed. Preserve unsent work and reopen the correct project.')
+                    result=project.save(value)
+                    w.client.reviewer(result['preferences']['reviewer'])
+                    return self.json(result)
             if path=='/api/connection':
                 w.client.connection(value)
                 return self.json(w.client.data)

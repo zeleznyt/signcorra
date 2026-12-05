@@ -257,56 +257,74 @@ class ReviewProject:
         with self.lock:
             return {'manifest': self.manifest, 'progress': copy.deepcopy(self.progress)}
 
+    def _propose(self, request, base):
+        if not isinstance(request, dict) or type(request.get('revision')) is not int or not isinstance(request.get('preferences', {}), dict):
+            raise ValueError('Invalid save request')
+        if request.get('revision') != base['revision']:
+            raise ValueError('Another tab saved this project. Reload before continuing; your latest edit was not saved.')
+        proposed = copy.deepcopy(base)
+        for key, value in request.get('preferences', {}).items():
+            if key not in ('reviewer', 'mode', 'position', 'speed', 'loop'):
+                raise ValueError('Unknown preference')
+            if key == 'reviewer' and (not isinstance(value, str) or len(value) > 200):
+                raise ValueError('Invalid annotator name')
+            if key == 'mode' and value not in ('simple', 'advanced'):
+                raise ValueError('Invalid mode')
+            if key == 'position' and (type(value) is not int or not 0 <= value < len(self.pairs)):
+                raise ValueError('Invalid position')
+            if key == 'speed' and value not in (.5, .75, 1):
+                raise ValueError('Invalid playback speed')
+            if key == 'loop' and type(value) is not bool:
+                raise ValueError('Invalid loop setting')
+            proposed['preferences'][key] = value
+        if 'pair' in request:
+            identity = request['pair']
+            if not isinstance(identity, str) or identity not in self.pairs:
+                raise ValueError('Comparison is outside this assignment')
+            decision = request.get('decision')
+            if decision not in (None, 'yes', 'no'):
+                raise ValueError('Use YES or NO')
+            comment = request.get('comment', '')
+            if not isinstance(comment, str) or len(comment) > 10000:
+                raise ValueError('Invalid comment')
+            reviewer = request.get('pair_reviewer', proposed['preferences']['reviewer'])
+            if not isinstance(reviewer, str) or len(reviewer) > 200:
+                raise ValueError('Invalid pair reviewer')
+            reviewer = reviewer.strip()
+            if decision and not reviewer:
+                raise ValueError('Enter your annotator name first')
+            old = proposed['reviews'].get(identity, {})
+            # A view/name preference change never reattributes old reviews.
+            same = old.get('decision') == decision and old.get('comment', '') == comment
+            proposed['reviews'][identity] = old if same and old else {'decision': decision, 'comment': comment, 'reviewer': reviewer, 'reviewed_at': now() if decision else None}
+        return proposed
+
+    def _commit(self, proposed):
+        if proposed == self.progress:
+            return copy.deepcopy(self.progress)
+        history = self.path.parent/'history'
+        existing = [int(p.stem) for p in history.glob('*.json') if p.stem.isdigit()]
+        proposed['revision'] = max([proposed['revision']]+existing)+1
+        atomic(history/('{:08d}.json'.format(proposed['revision'])), proposed)
+        atomic(self.progress_path, proposed)
+        self.progress = proposed
+        return copy.deepcopy(proposed)
+
     def save(self, request):
         with self.lock:
-            if not isinstance(request, dict) or type(request.get('revision')) is not int or not isinstance(request.get('preferences', {}), dict):
-                raise ValueError('Invalid save request')
-            if request.get('revision') != self.progress['revision']:
-                raise ValueError('Another tab saved this project. Reload before continuing; your latest edit was not saved.')
-            proposed = copy.deepcopy(self.progress)
-            for key, value in request.get('preferences', {}).items():
-                if key not in ('reviewer', 'mode', 'position', 'speed', 'loop'):
-                    raise ValueError('Unknown preference')
-                if key == 'reviewer' and (not isinstance(value, str) or len(value) > 200):
-                    raise ValueError('Invalid annotator name')
-                if key == 'mode' and value not in ('simple', 'advanced'):
-                    raise ValueError('Invalid mode')
-                if key == 'position' and (type(value) is not int or not 0 <= value < len(self.pairs)):
-                    raise ValueError('Invalid position')
-                if key == 'speed' and value not in (.5, .75, 1):
-                    raise ValueError('Invalid playback speed')
-                if key == 'loop' and type(value) is not bool:
-                    raise ValueError('Invalid loop setting')
-                proposed['preferences'][key] = value
-            if 'pair' in request:
-                identity = request['pair']
-                if not isinstance(identity, str) or identity not in self.pairs:
-                    raise ValueError('Comparison is outside this assignment')
-                decision = request.get('decision')
-                if decision not in (None, 'yes', 'no'):
-                    raise ValueError('Use YES or NO')
-                comment = request.get('comment', '')
-                if not isinstance(comment, str) or len(comment) > 10000:
-                    raise ValueError('Invalid comment')
-                reviewer = request.get('pair_reviewer', proposed['preferences']['reviewer'])
-                if not isinstance(reviewer, str) or len(reviewer) > 200:
-                    raise ValueError('Invalid pair reviewer')
-                reviewer = reviewer.strip()
-                if decision and not reviewer:
-                    raise ValueError('Enter your annotator name first')
-                old = proposed['reviews'].get(identity, {})
-                # A view/name preference change never reattributes old reviews.
-                same = old.get('decision') == decision and old.get('comment', '') == comment
-                proposed['reviews'][identity] = old if same and old else {'decision': decision, 'comment': comment, 'reviewer': reviewer, 'reviewed_at': now() if decision else None}
-            if proposed == self.progress:
-                return copy.deepcopy(self.progress)
-            history = self.path.parent/'history'
-            existing = [int(p.stem) for p in history.glob('*.json') if p.stem.isdigit()]
-            proposed['revision'] = max([proposed['revision']]+existing)+1
-            atomic(self.path.parent/'history'/('{:08d}.json'.format(proposed['revision'])), proposed)
-            atomic(self.progress_path, proposed)
-            self.progress = proposed
-            return copy.deepcopy(self.progress)
+            return self._commit(self._propose(request, self.progress))
+
+    def save_many(self, revision, edits, preferences=None):
+        """Validate an Advanced source edit completely before one durable revision.
+
+        Both modes write these same pair records. A bad later comparison must
+        never leave an earlier comparison partially committed.
+        """
+        with self.lock:
+            proposed=self._propose({'revision':revision,'preferences':preferences or {}}, self.progress)
+            for edit in edits:
+                proposed=self._propose(dict(edit,revision=revision),proposed)
+            return self._commit(proposed)
 
     def media(self, identity):
         record = self.manifest['media'][identity]

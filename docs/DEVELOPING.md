@@ -138,3 +138,27 @@ only the synthetic playback fixture. It checks actual H264 playback, layouts,
 per-reference edits, mode/project switching, export and shutdown, and retains
 synthetic screenshots. Playwright is not needed to run SignCorra. Native binary
 startup and Win32 folder-dialog interaction remain distinct checks.
+
+
+## Unified desktop shell and original matching page
+
+The shell starts at project/name/mode selection. Advanced embeds the same
+viewer.html/viewer.js assets served by the shared annotation server; it does not
+maintain a second imitation of that grid. workspace-bridge.js is injected only
+by the authenticated desktop route, never by the normal shared server.
+
+matching_workspace.py adapts a ReviewProject to that page. It retains metadata-only
+slots for excluded baseline references so original numbering stays fixed, filters
+those slots from display/media access, and validates every submitted choice against
+assigned pairs. Both modes write ReviewProject's one progress/history store.
+ReviewProject.save_many validates all edits before one atomic revision.
+
+Embedded requests use /matching-api/PROJECT_ID/... and the existing capability
+cookie/origin checks. Workspace switching and mutations share its lifecycle lock.
+The parent accepts save handshakes only from its exact same-origin frame and
+project ID, and refuses to detach an unsaved/conflicted frame. A stable progress
+snapshot prevents returning old choices with a newer revision during reads.
+
+Prepared expert packages retain their original initial-review baselines; the
+adapter never writes them or the original annotation server. General resource
+setup and remote connection configuration remain a separate next stage.

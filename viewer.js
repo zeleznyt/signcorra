@@ -38,10 +38,12 @@ function parseNumbers(text, maximum) {
   return [...result].sort((a,b) => a-b);
 }
 function referenceChoices(catalog, item) {
+  if(catalog.review_mode==='expert')return item.review_reference_order;
   return item.candidate_labels.flatMap(label => catalog.reference_bank[label].map(ref => ({...ref,label})))
     .map((ref, index) => ({...ref,number:index+1}));
 }
 function sampledReferences(refs) {
+  refs=refs.filter(ref=>ref.available!==false);
   if(typeof catalog!=='undefined' && catalog?.sampling==='all')return refs;
   const seen=new Set();
   return refs.filter(ref=>{const key=JSON.stringify([ref.label,ref.speaker]);if(seen.has(key))return false;seen.add(key);return true;});
@@ -118,10 +120,10 @@ const FLAG_LABELS = {multiple_labels:'Several Reference labels match',uncertain:
 // The active annotator belongs to this browser, not to a batch's last editor.
 // Never infer the current user's identity from shared annotation files.
 function loadReviewerPreference() {
-  try{return localStorage.getItem('signcorra-active-reviewer') || '';}catch(_){return '';}
+  try{return localStorage.getItem(typeof window!=='undefined' && window.SIGNCORRA_WORKSPACE?'signcorra-active-reviewer-'+window.SIGNCORRA_WORKSPACE.id:'signcorra-active-reviewer') || '';}catch(_){return '';}
 }
 function persistReviewerPreference(name) {
-  try{localStorage.setItem('signcorra-active-reviewer',name);}catch(_){/* In-memory identity still survives batch navigation. */}
+  try{localStorage.setItem(typeof window!=='undefined' && window.SIGNCORRA_WORKSPACE?'signcorra-active-reviewer-'+window.SIGNCORRA_WORKSPACE.id:'signcorra-active-reviewer',name);}catch(_){/* In-memory identity still survives batch navigation. */}
 }
 let catalog, batch, items, states = {}, reviewer = loadReviewerPreference(), revision = 0, current = 0, active = 0;
 const batchProgress = {};
@@ -149,7 +151,7 @@ window.addEventListener('pointerdown',event=>{
   if(event.clientX<box.left || event.clientX>box.right || event.clientY<box.top || event.clientY>box.bottom)dismissWarning();
 },true);
 async function api(path, options) {
-  const response = await fetch(path, options), value = await response.json();
+  const response = await fetch(window.SIGNCORRA_WORKSPACE?window.SIGNCORRA_WORKSPACE.url(path):path, options), value = await response.json();
   if (!response.ok) { const error = Error(value.kind==='preview_stale'?value.error:response.status===409?conflictMessage():(value.error || response.statusText)); error.conflict=response.status===409;error.status=response.status;error.kind=value.kind; throw error; }
   return value;
 }
@@ -267,7 +269,7 @@ function applyPlaybackSpeed(node) {
   node.defaultPlaybackRate=rate;node.playbackRate=rate;
 }
 function video(kind, clip) {
-  const node=document.createElement('video'); node.src='/media/'+kind+'/'+encodeURIComponent(clip);
+  const node=document.createElement('video'); node.src=window.SIGNCORRA_WORKSPACE?window.SIGNCORRA_WORKSPACE.url('/media/'+kind+'/'+encodeURIComponent(clip)):'/media/'+kind+'/'+encodeURIComponent(clip);
   node.preload='auto'; node.muted=true; node.controls=true; node.playsInline=true; node.loop=$('loop').checked;
   applyPlaybackSpeed(node);
   node.addEventListener('loadedmetadata',()=>applyPlaybackSpeed(node));
@@ -352,7 +354,8 @@ function highlights() {
     const number=Number(card.dataset.number),chosen=selected.has(number),isPartial=partial.has(number);
     const status=chosen?'matched':isPartial?'flagged':rejected.has(number) || state().reviewed?'rejected':'pending';
     card.classList.toggle('chosen',chosen);paintStatus(card,status);
-    const button=card.querySelector('[data-match]');if(button){button.setAttribute('aria-pressed',String(chosen));button.textContent=chosen?'Match ✓':'Match';}
+    const button=card.querySelector('[data-match]');if(button){button.setAttribute('aria-pressed',String(chosen));button.textContent=catalog.review_mode==='expert'?(chosen?'YES ✓':'YES'):(chosen?'Match ✓':'Match');}
+    const noButton=card.querySelector('[data-no]');if(noButton){noButton.setAttribute('aria-pressed',String(rejected.has(number)));noButton.textContent=rejected.has(number)?'NO ×':'NO';}
     const partialButton=card.querySelector('[data-partial]');if(partialButton){partialButton.setAttribute('aria-pressed',String(isPartial));partialButton.textContent=isPartial?'Partial match ⚑':'Partial match';}
     card.title=chosen?'Matched to this Source clip':isPartial?'Partial match — for expert discussion':status==='rejected'?'Not matched':'Not decided';
   });
@@ -378,6 +381,17 @@ function setSelection(values) {
   state().partial_matches=parseNumbers(state().partial_matches || '',referenceChoices(catalog,item()).length).filter(n=>!values.has(n)).join(', ');
   state().rejected_numbers=[...rejected];state().matches={'0':[...values].sort((a,b)=>a-b).join(', ')};
   $('equivalent-0').value=state().matches['0'];syncSelectionFlags();changed();highlights();
+}
+function expertChoice(number,decision) {
+  const full=new Set(selectionNumbers(state(),referenceChoices(catalog,item()).length));
+  const pending=new Set(parseNumbers(state().partial_matches || '',referenceChoices(catalog,item()).length));
+  const rejected=new Set(state().rejected_numbers || []);
+  full.delete(number);pending.delete(number);rejected.delete(number);
+  if(decision==='yes')full.add(number);else rejected.add(number);
+  state().matches={'0':[...full].sort((a,b)=>a-b).join(', ')};
+  state().partial_matches=[...pending].sort((a,b)=>a-b).join(', ');
+  state().rejected_numbers=[...rejected];
+  changed();highlights();
 }
 function togglePartial(number) {
   ensureWholeItemSelection();
@@ -441,17 +455,27 @@ function render() {
       setSelection(values);
     }catch(error){tell(error.message,true);}}
     select.onclick=()=>groupSelection(true);clear.onclick=()=>groupSelection(false);
-    heading.append(select,clear);group.append(heading,grid);
+    if(catalog.review_mode!=='expert')heading.append(select,clear);group.append(heading,grid);
     members.forEach(ref=>{
       const index=0;
       const card=document.createElement('article'), title=document.createElement('strong'), file=document.createElement('small'), button=document.createElement('button');
       card.dataset.number=ref.number;card.dataset.equivalent=index;title.textContent='#'+ref.number+' · signer '+ref.speaker;file.textContent=ref.clip_id;button.textContent='Match';button.dataset.match='';
-      button.onclick=()=>{try{active=0;const values=new Set(selectionNumbers(decision,refs.length));values.has(ref.number)?values.delete(ref.number):values.add(ref.number);setSelection(values);}catch(error){tell(error.message,true);}};
+      button.onclick=()=>{try{if(catalog.review_mode==='expert'){expertChoice(ref.number,'yes');return;}active=0;const values=new Set(selectionNumbers(decision,refs.length));values.has(ref.number)?values.delete(ref.number):values.add(ref.number);setSelection(values);}catch(error){tell(error.message,true);}};
       const partialButton=document.createElement('button');partialButton.dataset.partial='';partialButton.textContent='Partial match';
       partialButton.title='Record a possible or variant correspondence for expert discussion';
-      partialButton.onclick=()=>{try{togglePartial(ref.number);}catch(error){tell(error.message,true);}};
+      partialButton.onclick=()=>{try{if(catalog.review_mode==='expert'){expertChoice(ref.number,'no');return;}togglePartial(ref.number);}catch(error){tell(error.message,true);}};
+      if(catalog.review_mode==='expert'){
+        delete partialButton.dataset.partial;partialButton.dataset.no='';partialButton.textContent='NO';partialButton.title='Confirm that this assigned reference does not match';
+      }
       const actions=document.createElement('div');actions.className='video-actions';actions.append(button,partialButton);
       card.append(title,video('reference',ref.clip_id),file,actions);
+      if(catalog.review_mode==='expert'){
+        const label=document.createElement('label'),comment=document.createElement('textarea');
+        label.textContent='Comment ';comment.value=decision.pair_comments?.[ref.number] || '';comment.maxLength=10000;
+        comment.dataset.pairComment=ref.number;
+        comment.oninput=()=>{decision.pair_comments ||= {};decision.pair_comments[ref.number]=comment.value;changed(false);};
+        label.append(comment);card.append(label);
+      }
       (decision.expert_reviews || []).filter(r=>r.reference_id===ref.clip_id).forEach(r=>{const note=document.createElement('p');note.className='hint';note.textContent='Expert '+r.reviewer+' · '+r.decision.toUpperCase()+(r.comment?' · '+r.comment:'');card.append(note);});grid.append(card);
     });container.append(group);
   }
@@ -821,4 +845,27 @@ $('apply-recovery').onclick=async()=>{
   }catch(error){tell(error.message,true);}
 };
 window.addEventListener('beforeunload',event=>{if(Object.keys(dirtyClips).length || restoreContext?.edited){event.preventDefault();event.returnValue='Unsaved decisions';}});
-(async()=>{try{catalog=await api('/api/catalog');if(catalog.app_version)$('app-version').textContent='v'+catalog.app_version;if(!catalog.capabilities?.includes('clip-merge-v1'))throw Error('Server upgrade in progress. Keep your backup and reconnect after the shared server restarts.');Object.keys(catalog.batches).sort().forEach(name=>{const option=document.createElement('option');option.value=name;option.textContent=name;$('batch').append(option);});await loadBatch(Object.keys(catalog.batches).sort()[0]);loadBatchProgress();refreshRecoveryCount();}catch(error){tell(error.message,true);}})();
+(async()=>{try{
+  catalog=await api('/api/catalog');
+  if(catalog.app_version)$('app-version').textContent='v'+catalog.app_version;
+  if(!catalog.capabilities?.includes('clip-merge-v1'))throw Error('Server upgrade in progress. Keep your backup and reconnect after the shared server restarts.');
+  if(window.SIGNCORRA_WORKSPACE){
+    const prefs=catalog.preferences;
+    reviewer=prefs.reviewer;persistReviewerPreference(reviewer);
+    $('speed').value=String(prefs.speed);$('loop').checked=prefs.loop;
+    document.querySelector('.brand').hidden=true;$('reviewer').parentElement.hidden=true;
+    for(const id of ['outcomes','flags','mark','import-expert','import-backup','recover-drafts'])$(id).hidden=true;
+    $('notes').readOnly=true;$('notes').title='Read-only context from the original review';
+    $('selection-guide').textContent='YES = match · NO = not a match. Add observations beside each reference video.';
+    $('backup-help').textContent='Expert assignment: only the supplied reference videos are editable. Answers and per-video comments save automatically.';
+  }
+  Object.keys(catalog.batches).sort().forEach(name=>{const option=document.createElement('option');option.value=name;option.textContent=name;$('batch').append(option);});
+  let initial=Object.keys(catalog.batches).sort()[0],target=null;
+  if(window.SIGNCORRA_WORKSPACE){
+    const settings=await api('/api/settings');
+    target=settings.manifest.pairs[catalog.preferences.position]?.source;
+    initial=Object.keys(catalog.batches).find(name=>catalog.batches[name].some(clip=>clip.clip_id===target)) || initial;
+  }
+  await loadBatch(initial,target);loadBatchProgress();refreshRecoveryCount();
+  if(window.SIGNCORRA_WORKSPACE)window.SIGNCORRA_WORKSPACE.ready();
+}catch(error){tell(error.message,true);}})();
