@@ -42,6 +42,7 @@ window.SIGNCORRA_TRANSPORT={
   },
   ready(){
     this.remember();
+    $('reviewer').addEventListener('input',()=>this.remember());
     for(const id of ['reviewer','speed','loop'])$(id).addEventListener('change',()=>this.remember());
     const style=document.createElement('style');style.textContent='.brand{display:none!important}';document.head.append(style);
     parent.postMessage({type:'signcorra:remote-ready',session:this.id},location.origin);

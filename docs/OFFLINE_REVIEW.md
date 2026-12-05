@@ -384,8 +384,11 @@ changing its last-opened date; Resume remote project opens the SSH console. Only
 verified ready connection records an opening. The last selection survives relaunch
 and does not automatically authenticate. Current remote entries represent one
 deployment/connection each, not projects discovered by browsing a cluster. The
-remote server still supplies its own interface and restores its own annotator and
-position settings; local Simple/Advanced settings are not applied to that server.
+remote matching interface runs locally; reviewer, source/batch position and
+playback settings are private desktop preferences per connection. Remote matching
+currently uses the full matching workspace. Prepared local expert assignments
+continue to offer Simple/Advanced; this is not yet a Simple projection of an
+arbitrary remote catalog.
 
 
 ## Local interface with remote storage
