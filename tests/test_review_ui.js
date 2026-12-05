@@ -33,7 +33,7 @@ async function reviewWorkspaceTests(testExit=false){
  for(const match of HTML.matchAll(/<([a-z]+)[^>]*id="([^"]+)"[^>]*>/g)){const e=new Element(match[1]);e.id=match[2];e.hidden=match[0].includes(' hidden')}
  const document={getElementById:id=>elements.get(id),createElement:tag=>new Element(tag),querySelectorAll:s=>[...new Set([...elements.values()].flatMap(e=>[e,...e.descendants()]))].filter(e=>s.split(',').includes(e.tag))};
  const localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k),get length(){return storage.size},key:i=>[...storage.keys()][i]};
- const window={addEventListener:(k,f)=>windowHandlers[k]=f},location={hash:'#token',pathname:'/',origin:'http://local'},history={replaceState(){}};
+ const window={addEventListener:(k,f)=>{const previous=windowHandlers[k];windowHandlers[k]=event=>{previous?.(event);f(event);}}},location={hash:'#token',pathname:'/',origin:'http://local'},history={replaceState(){}};
  const clone=v=>JSON.parse(JSON.stringify(v));
  const projects={one:{manifest,progress:{revision:0,reviews:{},preferences:{reviewer:'',mode:'simple',position:0,speed:1,loop:true}}},
  two:{manifest:{...manifest,project_id:'project-two',title:'Synthetic two'},progress:{revision:0,reviews:{},preferences:{reviewer:'Second expert',mode:'simple',position:0,speed:1,loop:true}}}};
