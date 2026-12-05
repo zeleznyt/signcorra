@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0-beta.8 — project selection, playback and remote pilot
+
+- Record last-opened dates only when review starts; selecting a project preserves
+  its date/order and highlights its name without a Current prefix.
+- Keep decision markers beside their text and combine Resume/Pause in both modes.
+- Use generic launch wording on the closed screen.
+- Add saved nonsecret remote profiles, native/WSL SSH console authentication and
+  a separate-origin workspace for existing running shared servers. Own and clean
+  up only the local tunnel; preserve native unsaved-work leave warnings.
+- Include a native Windows console helper. Automated SSH checks use fixtures;
+  real user authentication and WSL networking remain manual pilot checks.
+
+
 ## 0.3.0-beta.3 — welcome and shared matching workspace
 
 - Launch to a welcome screen with project selection, annotator name and mode.

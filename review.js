@@ -559,7 +559,7 @@ async function disconnectRemote(){
   if(!await leaveRemoteFrame()){$('remote-workspace-message').textContent='Leaving was cancelled or has not finished. Your SSH connection remains open.';return;}
   remoteGeneration++;
   if(remoteTimer){clearInterval(remoteTimer);remoteTimer=null;}
-  await api('/api/remote/disconnect');$('remote-panel').hidden=true;remoteActive=false;
+  await api('/api/remote/disconnect',{});$('remote-panel').hidden=true;remoteActive=false;
   $('remote-connect').disabled=false;$('remote-cancel').hidden=true;await showHome();
 }
 $('remote-cancel').onclick=()=>disconnectRemote().catch(error=>tell(error.message,true));

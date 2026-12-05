@@ -165,8 +165,8 @@ project ID, and refuses to detach an unsaved/conflicted frame. A stable progress
 snapshot prevents returning old choices with a newer revision during reads.
 
 Prepared expert packages retain their original initial-review baselines; the
-adapter never writes them or the original annotation server. General resource
-setup and remote connection configuration remain a separate next stage.
+adapter never writes them or the original annotation server. General local-resource setup remains a separate next stage. The remote connection
+pilot wraps an already-running server; it does not provision cluster jobs.
 
 
 Prepared Advanced recovery retains original upload bytes by SHA-256, previews
@@ -175,3 +175,22 @@ for conflicts, including comment-only conflicts. Its restore writes the same
 pair records atomically. Exact stored reviewer/timestamps are retained when the
 backup supplies matching original pair evidence; otherwise draft attribution
 comes from the backup editor. Stale previews never overwrite newer work.
+
+
+## Desktop-owned SSH connection lifecycle
+
+`remote_session.py` stores nonsecret profiles and per-launch control files, chooses
+a free loopback port and owns one visible console worker. `remote_worker.py` runs
+existing OpenSSH, reads connection metadata over the frontend, then forwards to
+the private service account with the user’s own authorized identity. Native
+Windows packages a console helper; WSL delegates the tracked Python worker into
+the existing distribution. Keys and passwords remain with OpenSSH. Never infer
+that fake SSH tests validate a real account, agent, fingerprint or cluster.
+
+The root desktop tab retains its normal lease while the separate-origin remote
+page is loaded. Disconnect navigates that frame to an origin-bound receipt page
+before killing the tunnel, so its native unsaved-work warning can cancel. Only
+a matching window/origin/nonce receipt confirms leaving. Generation checks reject
+late readiness responses from a previous connection. Lost connections leave the
+loaded page intact for backup. A worker heartbeat limits orphan lifetime; none
+of these actions stop the shared scheduler job or the remote annotation server.
