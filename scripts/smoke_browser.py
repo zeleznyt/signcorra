@@ -358,12 +358,13 @@ def main():
                 page.locator('#remote-disconnect').click()
                 expect(page.locator('#remote-workspace-message')).to_contain_text('cancelled')
                 assert workspace.remote.stops==0
+                page.evaluate("window.remoteMessages=[];window.addEventListener('message',e=>remoteMessages.push({origin:e.origin,data:e.data,source:e.source===document.getElementById('remote-frame').contentWindow}))")
                 page.once('dialog',lambda dialog:dialog.accept())
                 page.locator('#remote-disconnect').click()
                 try:expect(page.locator('#home')).to_be_visible()
                 except Exception:
                     diagnostics=page.evaluate("()=>({remoteActive,remoteGeneration,opening,closing,recovering,blocked,message:document.getElementById('remote-workspace-message').textContent,status:document.getElementById('status').textContent,frame:document.getElementById('remote-frame').src})")
-                    diagnostics.update(stops=workspace.remote.stops,errors=errors,urls=[frame.url for frame in page.frames])
+                    diagnostics.update(stops=workspace.remote.stops,errors=errors,urls=[frame.url for frame in page.frames],messages=page.evaluate('remoteMessages'),bodies=[f.locator('body').inner_text() for f in page.frames if '/remote-closed' in f.url])
                     (args.output/'remote-diagnostics.json').write_text(json.dumps(diagnostics,indent=2))
                     print(json.dumps(diagnostics));raise
                 assert workspace.remote.stops==1
