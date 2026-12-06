@@ -15,7 +15,7 @@ window.SIGNCORRA_TRANSPORT={
   },
   checkpoint(content,key){
     if(!remoteDraftClients.has(batch))remoteDraftClients.set(batch,pageId+'-'+remoteDraftClients.size);
-    const body={client:remoteDraftClients.get(batch),sequence:++remoteSequence,key,content};
+    const body={client:remoteDraftClients.get(batch),sequence:++remoteSequence,key,content};this.lastCheckpoint=body;
     remoteCheckpointChain=remoteCheckpointChain.catch(()=>{}).then(()=>this.client('/checkpoint',body));
     remoteCheckpointChain.catch(()=>tell('Local draft copy could not be saved. Keep this tab open and download a batch backup.',true));
   },
@@ -23,7 +23,7 @@ window.SIGNCORRA_TRANSPORT={
   status(kind,text){parent.postMessage({type:'signcorra:remote-status',session:this.id,kind,text},location.origin);},
   remember(){
     if(!catalog || !batch || !items?.length)return;
-    const value={reviewer,batch,source:item().clip_id,speed:Number($('speed').value),loop:$('loop').checked,mode:this.mode,reference:this.reference};
+    const value={reviewer,batch,source:item().clip_id,speed:Number($('speed').value),loop:$('loop').checked,mode:this.mode,reference:this.reference};this.lastPreferences=value;
     remotePrefsChain=remotePrefsChain.catch(()=>{}).then(()=>this.client('/preferences',value));
     remotePrefsChain.catch(()=>tell('Personal remote settings could not be saved on this computer.',true));
   },
@@ -180,3 +180,14 @@ window.addEventListener('keydown',event=>{
   if(window.SIGNCORRA_TRANSPORT.mode!=='simple' || !['ArrowLeft','ArrowRight'].includes(event.key) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat || restoreContext || event.target?.closest?.('input,textarea,select,video,[contenteditable]'))return;
   event.preventDefault();event.stopImmediatePropagation();window.SIGNCORRA_TRANSPORT.navigateComparison(event.key==='ArrowLeft'?-1:1);
 },true);
+
+// Unload must not depend on a queued debounce when the last-tab grace is short.
+// Beacons are redundant, sequence-guarded copies; they do not accept annotations.
+// Large drafts retain browser storage and the unsaved-work warning/backup path.
+window.addEventListener('pagehide',()=>{
+  const transport=window.SIGNCORRA_TRANSPORT;
+  for(const [path,value] of [['/preferences',transport.lastPreferences],['/checkpoint',transport.lastCheckpoint]]){
+    if(!value)continue;const blob=new Blob([JSON.stringify(value)],{type:'application/json'});
+    if(blob.size<60000)try{navigator.sendBeacon('/remote-client/'+encodeURIComponent(transport.id)+path,blob);}catch(_){}
+  }
+});
