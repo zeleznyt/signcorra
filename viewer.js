@@ -269,6 +269,7 @@ function changed(invalidate=true) {
   if(dirtyClips[id]===undefined)clipBases[id]=revision;
   state().edited_by=reviewer;state().edited_at=new Date().toISOString();
   dirtyClips[id]=++generation;
+  if(invalidate)window.SIGNCORRA_TRANSPORT?.afterChoice();
   writeCheckpoint();
   if(blockedClips.has(id)){saveIndicator('conflict','This clip needs conflict resolution');$('status').textContent='UNSAVED: This clip is preserved as a local draft. Use Recover drafts to resolve it; other clips can still save.';$('status').classList.add('error');}
   else{saveIndicator('pending','Unsaved changes');tell('Changes pending server save…');}
@@ -399,14 +400,16 @@ function syncSelectionFlags() {
   document.querySelectorAll('[data-item-flag]').forEach(input=>input.checked=state().flags.includes(input.dataset.itemFlag));
 }
 function setSelection(values) {
+  window.SIGNCORRA_TRANSPORT?.prepareEdit();
   const before=selectionNumbers(state(),referenceChoices(catalog,item()).length);ensureWholeItemSelection();
   const rejected=new Set(state().rejected_numbers || []);
   before.forEach(n=>{if(!values.has(n))rejected.add(n);});values.forEach(n=>rejected.delete(n));
   state().partial_matches=parseNumbers(state().partial_matches || '',referenceChoices(catalog,item()).length).filter(n=>!values.has(n)).join(', ');
   state().rejected_numbers=[...rejected];state().matches={'0':[...values].sort((a,b)=>a-b).join(', ')};
-  $('equivalent-0').value=state().matches['0'];syncSelectionFlags();changed();window.SIGNCORRA_TRANSPORT?.afterChoice();highlights();
+  $('equivalent-0').value=state().matches['0'];syncSelectionFlags();changed();highlights();
 }
 function desktopChoice(number,decision) {
+  window.SIGNCORRA_TRANSPORT?.prepareEdit();
   ensureWholeItemSelection();
   const full=new Set(selectionNumbers(state(),referenceChoices(catalog,item()).length));
   const pending=new Set(parseNumbers(state().partial_matches || '',referenceChoices(catalog,item()).length));
@@ -418,9 +421,10 @@ function desktopChoice(number,decision) {
   state().partial_matches=[...pending].sort((a,b)=>a-b).join(', ');
   state().rejected_numbers=[...rejected];
   if(catalog.review_mode==='matching' || window.SIGNCORRA_TRANSPORT)syncSelectionFlags();
-  changed();window.SIGNCORRA_TRANSPORT?.afterChoice();highlights();
+  changed();highlights();
 }
 function togglePartial(number) {
+  window.SIGNCORRA_TRANSPORT?.prepareEdit();
   ensureWholeItemSelection();
   const partial=new Set(parseNumbers(state().partial_matches || '',referenceChoices(catalog,item()).length));
   const selected=new Set(selectionNumbers(state(),referenceChoices(catalog,item()).length));
@@ -429,7 +433,7 @@ function togglePartial(number) {
   else{partial.add(number);selected.delete(number);rejected.delete(number);}
   state().partial_matches=[...partial].sort((a,b)=>a-b).join(', ');
   state().matches={'0':[...selected].sort((a,b)=>a-b).join(', ')};state().rejected_numbers=[...rejected];
-  $('equivalent-0').value=state().matches['0'];syncSelectionFlags();changed();window.SIGNCORRA_TRANSPORT?.afterChoice();highlights();
+  $('equivalent-0').value=state().matches['0'];syncSelectionFlags();changed();highlights();
 }
 function groupTitle(key) {
   const group=catalog.reference_groups?.[key];
@@ -454,7 +458,7 @@ function render() {
   [['outcomes','Confirmed outcome',OUTCOME_LABELS],['flags','Expert review / issues',FLAG_LABELS]].forEach(([id,title,labels])=>{
     $(id).replaceChildren();const legend=document.createElement('legend');legend.textContent=title;$(id).append(legend);
     Object.entries(labels).forEach(([key,text])=>{const label=document.createElement('label'),input=document.createElement('input');
-      input.type='checkbox';input.dataset.itemFlag=key;input.checked=decision.flags.includes(key);if(catalog.desktop_project && catalog.review_mode==='matching' && ['no_match','partial_group','multiple_labels'].includes(key)){input.disabled=true;input.title='Calculated automatically from the reference video choices';}if(['partial_group','multiple_labels'].includes(key))input.title='Updated automatically from the selected videos';input.onchange=()=>{decision.flags=input.checked?[...new Set([...decision.flags,key])]:decision.flags.filter(flag=>flag!==key);changed();};
+      input.type='checkbox';input.dataset.itemFlag=key;input.checked=decision.flags.includes(key);if((catalog.desktop_project && catalog.review_mode==='matching' || window.SIGNCORRA_TRANSPORT) && ['no_match','partial_group','multiple_labels'].includes(key)){input.disabled=true;input.title='Calculated automatically from the reference video choices';}if(['partial_group','multiple_labels'].includes(key))input.title='Updated automatically from the selected videos';input.onchange=()=>{decision.flags=input.checked?[...new Set([...decision.flags,key])]:decision.flags.filter(flag=>flag!==key);changed();};
       label.append(input,document.createTextNode(' '+text));$(id).append(label);
     });
   });
@@ -516,6 +520,7 @@ function render() {
     });container.append(group);
   }
   clip.candidate_labels.forEach(label=>{
+    if(window.SIGNCORRA_TRANSPORT?.mode==='simple' && !displayed.some(ref=>ref.label===label))return;
     const row=document.createElement('div');row.className='alternative-row';addGroup(row,label,0);$('groups').append(row);
   });
   navigation();highlights();
