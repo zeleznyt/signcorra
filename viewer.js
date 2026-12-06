@@ -486,7 +486,7 @@ function render() {
   function addGroup(container,label,row) {
     const members=displayed.filter(ref=>ref.label===label), group=document.createElement('div'), heading=document.createElement('h3'), select=document.createElement('button'), clear=document.createElement('button'), grid=document.createElement('div');
     group.className='group';grid.className='grid';heading.textContent=groupTitle(label)+' · '+members.length+' signer references';
-    select.textContent='Match all shown signers';clear.textContent='Clear this Reference class';
+    select.textContent='Match all';select.className='group-match';clear.textContent='Clear';
     function groupSelection(add) {try{
       const index=0; active=0;
       const values=new Set(selectionNumbers(decision,refs.length));
@@ -500,10 +500,12 @@ function render() {
     select.onclick=()=>groupSelection(true);clear.onclick=()=>groupSelection(false);
     if(catalog.review_mode!=='expert'){
       const reject=document.createElement('button');
-      reject.textContent='Reject all shown signers';
+      reject.textContent='No match';reject.className='group-reject';reject.title='Reject all shown signers in this reference group';
       reject.disabled=!members.length;
       reject.onclick=()=>{try{desktopChoices(members.map(ref=>ref.number),'no');}catch(error){tell(error.message,true);}};
-      heading.append(select,reject,clear);
+      const groupActions=document.createElement('span');
+      groupActions.className='group-actions';
+      groupActions.append(select,reject,clear);heading.append(groupActions);
     }
     group.append(heading,grid);
     members.forEach(ref=>{
