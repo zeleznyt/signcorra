@@ -119,8 +119,10 @@ Object.assign(window.SIGNCORRA_TRANSPORT,{
       if(restoreContext?.edited)throw Error('Finish or close the recovery preview before navigating.');
       await save();if(Object.keys(dirtyClips).length)throw Error('Resolve pending edits before navigating.');
       this.reference=next.reference;
-      if(this.navigationTarget===next)this.navigationTarget=null;
       if(next.batch===batch && next.source===item().clip_id)render();else await loadBatch(next.batch,next.source);
+      // Keep the reserved cursor through asynchronous batch loading. A keypress
+      // during load must advance from its destination, never stale item 0/state.
+      if(this.navigationTarget===next)this.navigationTarget=null;
       this.remember();
     }).catch(error=>{this.navigationTarget=null;tell(error.message,true);});
     return this.navigationChain;
