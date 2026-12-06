@@ -34,6 +34,8 @@ jobs:
       - run: node tests/test_browser.js
       - run: node tests/test_collaboration.js
       - run: node --check session.js
+      - run: node --check remote-setup-ui.js
+      - run: node --check remote-view.js
       - run: node --check review.js
       - run: node --check workspace-bridge.js
       - run: node tests/test_review_ui.js

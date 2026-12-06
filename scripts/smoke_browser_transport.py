@@ -46,11 +46,11 @@ def main():
                 assert not page.locator('#status').evaluate('(e)=>e.classList.contains("error")'),page.locator('#status').inner_text()
                 row['slow_picker']='pass'
                 for transport in ('native','wsl'):
-                    page.locator('#connection-settings').evaluate('(e)=>e.open=true')
-                    for field,value in [('host','frontend.invalid'),('user','reviewer'),('endpoint','/shared/bridge/connection.json')]:page.locator('#remote-'+field).fill(value)
-                    page.locator('#remote-transport').select_option(transport)
                     page.locator('#welcome-reviewer').fill('Transport reviewer')
                     page.locator('#welcome-mode').select_option('advanced')
+                    page.locator('#remote-open').click()
+                    for field,value in [('host','frontend.invalid'),('user','reviewer'),('endpoint','/shared/bridge/connection.json')]:page.locator('#remote-'+field).fill(value)
+                    page.locator('#remote-transport').select_option(transport)
                     page.locator('#remote-connect').click()
                     expect(page.frame_locator('#remote-frame').locator('#groups video')).to_have_count(6)
                     page.locator('#home-button').click()

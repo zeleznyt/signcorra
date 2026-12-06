@@ -6,6 +6,79 @@ storage. Save validation, concurrent merge, backups and revision history stay ne
 to the shared files. Originals remain read-only; permitted playback conversions
 write only to the configured cache. No dataset is downloaded in full by Connect.
 
+## Choose local, ordinary SSH or cluster access
+
+| Data location | Desktop choice | What runs remotely | Authentication |
+| --- | --- | --- | --- |
+| Local folder | Open project folder | Nothing | None |
+| Ordinary SSH server | Direct SSH | Loopback data service | Existing key/agent or password if allowed |
+| Allocated cluster node | Cluster bridge | Data service + private tunnel-only sshd | Frontend login + authorized project key |
+
+A scheduler is **not** required by SignCorra. Use PBS/Slurm only when your site
+requires an allocation. Do not serve data on a login node contrary to site policy.
+Setup and instructions open as overlays in the desktop tab; closing them leaves
+project selection intact. No password/passphrase is accepted or stored in a form.
+
+### Direct SSH (no connection file)
+
+Prepare the same catalog/resource/config files below, omitting the `remote` block
+if only using Direct SSH. On the permitted server run:
+
+```bash
+python3 /REMOTE/WORK/SignCorra-remote-service/launch_service.py --config /REMOTE/PROJECT/config.json --direct
+```
+
+In the desktop select **Direct SSH**, your SSH host/account, SSH port (usually 22)
+and configured data-service port (usually 8787). Choose defaults/agent, a key path,
+or password-only. Password-only disables public-key authentication for that
+connection; it succeeds only if server policy permits passwords/keyboard-interactive.
+The remote service listens on 127.0.0.1 and stays running for all reviewers; closing
+a desktop tunnel does not stop it. Shared saves use the same validated locking,
+revision and conflict handling as cluster connections.
+
+### Find/reuse/create identities
+
+In setup, choose Native OpenSSH or WSL first: these environments have separate
+key paths, agents and known-host files. **Find existing keys** inspects public
+files, configured IdentityFile paths and agent public identities; it never reads
+private-key bytes. Select an identity or browse a native key path. For WSL enter
+a Linux path. **Read public key** may prompt in the console for a passphrase when
+no `.pub` file exists. **Create new Ed25519 key** prompts via ssh-keygen and refuses
+existing private/public filenames. Keep the default app-specific name or choose
+a new filename. Creating a key does not grant remote access.
+
+Copy/save **only the public key**. Authorization is a separate confirmed action:
+Direct SSH adds it to the caller's own `~/.ssh/authorized_keys` (site policy may
+use a different source). The bridge helper validates that config/endpoint belong
+to the same project and appends the public allowlist using existing permissions.
+Only the actual service owner can activate the running owner's private allowlist;
+a collaborator's submission may require owner activation/restart. The app reports
+submission versus activation separately. If auto-enrollment is unavailable, send
+the public key to the deployment coordinator. No private-key copying, credential
+sharing, permission escalation or password persistence is involved.
+
+SSH stderr remains visible in setup if the console exits. Exit code 255 alone
+is generic; use the retained authentication/host-key/path message to diagnose it.
+Do not remove host-key entries without verifying the expected fingerprint.
+
+### What “Remote connection file path” means
+
+For **Cluster bridge**, this is the absolute Linux path of the generated
+`connection.json` on the frontend/shared filesystem. It is not a Windows file,
+a video directory, a key, or a file to create by hand. Default:
+`bridge/connection.json` **relative to the directory containing config.json**;
+custom `remote.bridge_dir` overrides it. The launch wrapper prints its absolute
+path and its path relative to configuration directory and current WORKDIR before
+starting/submitting. The service prints the same information in its log. It is
+usable only when the service reports Ready. An expired job must be relaunched.
+
+```bash
+# Foreground bridge:
+python3 /REMOTE/WORK/SignCorra-remote-service/launch_service.py --config /REMOTE/PROJECT/config.json
+# Explicit PBS submission with a site-adapted script (Slurm: --scheduler slurm):
+python3 /REMOTE/WORK/SignCorra-remote-service/launch_service.py --config /REMOTE/PROJECT/config.json --scheduler pbs --job-script /REMOTE/WORK/SignCorra-remote-service/serve.pbs
+```
+
 ## Already configured deployment
 
 Start the existing shared job using your deployment's launcher, then connect from
@@ -75,8 +148,7 @@ Do not replace a running deployment simply to update the desktop interface.
    python3 /REMOTE/WORK/SignCorra-remote-service/data_service.py --config /REMOTE/PROJECT/config.json
    ```
 
-   The desktop's managed connector uses the bridge's generated connection metadata;
-   a custom tunnel alone does not generate that file.
+   Select Direct SSH in the desktop for this service; no connection file is needed.
 
 5. For a scheduler, adapt the supplied `serve.pbs` or `serve.slurm` to site policy.
    Set `SIGNCORRA_APP=/REMOTE/WORK/SignCorra-remote-service` and

@@ -10,7 +10,7 @@ from portable import atomic, now
 
 
 class ClientState:
-    PROFILE_FIELDS = {'id', 'name', 'host', 'username', 'endpoint', 'key_path', 'transport'}
+    PROFILE_FIELDS = {'id', 'name', 'host', 'username', 'endpoint', 'key_path', 'transport', 'connection_type', 'auth_method', 'ssh_port', 'http_port'}
 
     def __init__(self, path):
         self.path = Path(path)

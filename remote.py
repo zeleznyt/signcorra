@@ -66,6 +66,10 @@ def start(config_path, data_only=False):
         raise ValueError('Choose distinct unprivileged HTTP/SSH ports')
     processes = []
     endpoint = bridge / 'connection.json'
+    print('Remote connection file (enter this in the desktop app): '+str(endpoint),flush=True)
+    print('Relative to configuration directory: '+str(endpoint.relative_to(config_path.parent)) if endpoint.is_relative_to(config_path.parent) else 'Connection file is outside the configuration directory.',flush=True)
+    print('Relative to working directory: '+os.path.relpath(endpoint,Path.cwd()),flush=True)
+    print('Waiting for service readiness; the connection file becomes usable when Ready is printed.',flush=True)
     job = os.environ.get('PBS_JOBID', os.environ.get('SLURM_JOB_ID', 'manual-'+str(os.getpid())))
     def stop(*_):
         raise KeyboardInterrupt
@@ -127,7 +131,7 @@ def start(config_path, data_only=False):
             else:
                 raise RuntimeError('HTTP readiness timed out')
             atomic_json(endpoint, {'host': socket.getfqdn(), 'http_port': port, 'ssh_port': ssh_port,
-                                   'service_user': service_user, 'job': job, 'host_key_fingerprint': fingerprint}, mode=0o640)
+                                   'config_path':str(config_path), 'service_user': service_user, 'job': job, 'host_key_fingerprint': fingerprint}, mode=0o640)
             print('Ready; shared connection file:', endpoint, flush=True)
             while all(p.poll() is None for p in processes):
                 time.sleep(1)

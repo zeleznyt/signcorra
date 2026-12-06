@@ -394,7 +394,7 @@ use the same exact-numbered clip decisions; switching mode does not infer answer
 
 ## Local interface with remote storage
 
-The connection settings include **Setup guide · what to run remotely**, a separate
+The connection overlay includes **Setup instructions**, an in-app modal with a
 in-app instruction page and a **Download remote service ZIP** link. See also
 [remote setup](REMOTE_SETUP.md). No shell command, job submission or software
 installation happens automatically. A compatible existing full server can be

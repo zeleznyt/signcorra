@@ -14,7 +14,7 @@ import zipfile
 
 
 def bundle(root):
-    root=Path(root);pending=['data_service','remote'];files={}
+    root=Path(root);pending=['data_service','remote','launch_service'];files={}
     while pending:
         name=pending.pop();path=root/(name+'.py')
         if path.name in files or not path.is_file():continue

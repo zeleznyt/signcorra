@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0-beta.12 — SSH onboarding overlays
+
+- Keep remote setup and instructions in modal overlays in the main app tab.
+- Add Direct SSH for ordinary servers, including password-only when permitted;
+  retain the key-based private cluster bridge as an advanced connection option.
+- Inspect/reuse Native or WSL public identities, create keys without overwriting,
+  copy/export public keys and explicitly enroll using existing remote permissions.
+- Retain bounded SSH error details in setup when the console exits.
+- Print connection-file paths before foreground/scheduler launches.
+- Restore arrow navigation after mode changes and align remote Simple videos.
+
 ## 0.3.0-beta.11 — remote mode parity and quick shutdown
 
 - Show annotator and Simple/Advanced selection for remote projects, both at welcome

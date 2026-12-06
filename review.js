@@ -380,9 +380,9 @@ $('reviewer').onchange=async()=>{
   catch(error){tell(error.message,true);}
 };
 $('mode').onchange=async()=>{
-  if(remoteActive){if(!await leaveRemoteFrame({reviewer:$('reviewer').value.trim(),mode:$('mode').value}))tell(remoteLeaveError,true);return;}
+  if(remoteActive){if(!await leaveRemoteFrame({reviewer:$('reviewer').value.trim(),mode:$('mode').value}))tell(remoteLeaveError,true);else {$('mode').blur?.();$('remote-frame').focus?.();}return;}
   if(!data || closed || closing || opening)return;
-  try{await flush();persistPreferences();await chain;if(blocked)throw Error('Settings were not saved. Keep this page open.');render();tell('');}
+  try{await flush();persistPreferences();await chain;if(blocked)throw Error('Settings were not saved. Keep this page open.');render();$('mode').blur?.();if(frameActive)$('matching-frame').focus?.();tell('');}
   catch(error){$('mode').value=preferences().mode;tell(error.message,true);}
 };
 $('speed').onchange=()=>{
@@ -470,6 +470,7 @@ window.addEventListener('pageshow',()=>{if(!closed)session?.start();});
 window.addEventListener('keydown',event=>{
   if(!['ArrowLeft','ArrowRight'].includes(event.key) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat)return;
   if(event.target?.closest?.('input,textarea,select,video,[contenteditable],[role="textbox"],[role="slider"],dialog'))return;
+  if(remoteActive && !$('remote-panel').hidden && !document.querySelector?.('dialog[open]')){event.preventDefault();$('remote-frame').contentWindow.postMessage({type:'signcorra:remote-navigate',session:remoteSessionId,direction:event.key==='ArrowLeft'?-1:1},location.origin);return;}
   if(remoteActive || closed || closing || opening || recovering || !data || !$('home').hidden || document.querySelector?.('dialog[open]'))return;
   event.preventDefault();const direction=event.key==='ArrowLeft'?-1:1;
   if(frameActive)$('matching-frame').contentWindow.postMessage({type:'signcorra:navigate',direction,project_id:data.manifest.project_id},location.origin);
@@ -538,7 +539,8 @@ function renderRemoteProfiles(){
 $('remote-saved').onchange=()=>{
   const profile=(home.connections || []).find(profile=>profile.id===$('remote-saved').value) || {};
   remoteProfileId=profile.id || '';
-  for(const [id,key] of [['remote-name','name'],['remote-host','host'],['remote-user','username'],['remote-endpoint','endpoint'],['remote-key','key_path'],['remote-transport','transport']])$(id).value=profile[key] || (key==='transport'?'native':'');
+  for(const [id,key] of [['remote-name','name'],['remote-host','host'],['remote-user','username'],['remote-endpoint','endpoint'],['remote-key','key_path'],['remote-transport','transport'],['remote-type','connection_type'],['remote-auth','auth_method'],['remote-ssh-port','ssh_port'],['remote-http-port','http_port']])$(id).value=profile[key] || ({transport:'native',connection_type:'bridge',auth_method:'auto',ssh_port:'22',http_port:'8787'}[key] || '');
+  window.updateRemoteSetup?.();
 };
 async function pollRemote(){
   const request=remoteGeneration;
@@ -547,7 +549,7 @@ async function pollRemote(){
     if(status.phase==='connected' && !remoteActive && !remoteAttaching){
       remoteAttaching=true;
       remoteAttaching=false;if(request!==remoteGeneration)return;
-      remoteActive=true;clearMedia();detachMatching();$('home').hidden=true;$('review').hidden=true;$('session-controls').hidden=true;$('home-button').hidden=false;
+      $('connection-settings').close?.();remoteActive=true;clearMedia();detachMatching();$('home').hidden=true;$('review').hidden=true;$('session-controls').hidden=true;$('home-button').hidden=false;
       $('session-controls').hidden=false;$('reviewer').value=$('welcome-reviewer').value;$('mode').value=$('welcome-mode').value;$('import-progress').hidden=true;$('workspace-export').hidden=true;
       $('remote-workspace-message').textContent='';$('remote-panel').hidden=false;$('remote-title').textContent=status.name || status.host || $('remote-host').value;$('save-status').textContent='SSH connected';
       remoteSessionId=status.session_id;
@@ -562,9 +564,10 @@ async function pollRemote(){
 $('remote-connect').onclick=async()=>{
   if(remoteTimer || remoteActive)return;
   remoteGeneration++;
+  $('connection-settings').showModal?.();
   try{
     await flush();
-    const profile={id:remoteProfileId || 'connection-'+Date.now().toString(36),name:$('remote-name').value.trim(),host:$('remote-host').value.trim(),username:$('remote-user').value.trim(),endpoint:$('remote-endpoint').value.trim(),key_path:$('remote-key').value.trim(),transport:$('remote-transport').value};
+    const profile={id:remoteProfileId || 'connection-'+Date.now().toString(36),name:$('remote-name').value.trim(),host:$('remote-host').value.trim(),username:$('remote-user').value.trim(),endpoint:$('remote-endpoint').value.trim(),key_path:$('remote-key').value.trim(),transport:$('remote-transport').value,connection_type:$('remote-type').value,auth_method:$('remote-auth').value,ssh_port:$('remote-ssh-port').value || '22',http_port:$('remote-http-port').value || '8787'};
     $('remote-connect').disabled=true;$('remote-message').textContent='Opening SSH console. Complete prompts there…';
     const name=$('welcome-reviewer').value.trim();if(!name)throw Error('Enter your annotator name on the welcome screen first.');
     await api('/api/connection',profile);await api('/api/remote/preferences',{id:profile.id,preferences:{reviewer:name,mode:$('welcome-mode').value}});

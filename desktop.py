@@ -39,6 +39,7 @@ from lifecycle import DesktopHTTPServer,BrowserLifetime,Stopping
 from browser_drafts import BrowserDrafts
 from progress_import import ProgressImport
 from remote_session import RemoteSessions
+from ssh_jobs import SSHJobs
 from remote_client import RemoteClient
 from remote_gateway import forward as forward_remote
 
@@ -93,6 +94,7 @@ class Workspace:
         self.dialogs = dialogs
         self.server = None
         self.remote=RemoteSessions(self.state_dir)
+        self.ssh_jobs=SSHJobs(self.state_dir)
         self.remote_client=RemoteClient(self.state_dir)
 
     def open(self, path):
@@ -127,6 +129,7 @@ class Workspace:
         return self.project
 
     def close(self):
+        self.ssh_jobs.close()
         self.remote.close()
         with self.lock:
             if self.project_lock:
@@ -178,6 +181,8 @@ class NativeDialogs:
                 self.root.update_idletasks()
                 if kind == 'directory':
                     value = filedialog.askdirectory(parent=self.root, title='Choose the SignCorra project folder', mustexist=True, initialdir=str(self.base_dir/'projects' if (self.base_dir/'projects').is_dir() else self.base_dir))
+                elif kind == 'ssh_key':
+                    value = filedialog.askopenfilename(parent=self.root,title='Select your existing SSH private key (kept on this computer)',initialdir=str(Path.home()/'.ssh'),filetypes=[('SSH keys','*')])
                 else:
                     value = filedialog.askopenfilename(parent=self.root, title='Open SignCorra project', initialdir=str(self.base_dir), filetypes=[('SignCorra project', '*.json')])
                 result.put(value)
@@ -262,7 +267,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self.allowed_host():
                 return self.json({'error':'Use the local app address'},403)
             path=urlsplit(self.path).path
-            static={'/remote-closed':('remote-closed.html','text/html; charset=utf-8'),'/':('review.html','text/html; charset=utf-8'),'/review.js':('review.js','text/javascript; charset=utf-8'),'/session.js':('session.js','text/javascript; charset=utf-8'),'/favicon.png':('docs/linked_teal_video_frames.png','image/png')}
+            static={'/remote-closed':('remote-closed.html','text/html; charset=utf-8'),'/':('review.html','text/html; charset=utf-8'),'/remote-setup-ui.js':('remote-setup-ui.js','text/javascript; charset=utf-8'),'/review.js':('review.js','text/javascript; charset=utf-8'),'/session.js':('session.js','text/javascript; charset=utf-8'),'/favicon.png':('docs/linked_teal_video_frames.png','image/png')}
             if path in static:
                 if path=='/' and self.authorized():self.server.lifetime.reserve_launch()
                 name,mime=static[path]
@@ -332,6 +337,7 @@ class Handler(BaseHTTPRequestHandler):
             if path=='/api/project':
                 project=w.require_project()
                 return self.json(dict(project.data(),drafts=BrowserDrafts(project).pending()))
+            if path=='/api/ssh/status':return self.json(w.ssh_jobs.status())
             if path=='/api/remote/status':return self.json(w.remote.status())
             if path=='/api/results':
                 value=w.require_project().results(allow_incomplete=parse_qs(urlsplit(self.path).query).get('allow_incomplete')==['1'])
@@ -382,6 +388,11 @@ class Handler(BaseHTTPRequestHandler):
                 if route=='/checkpoint':return self.json(w.remote_client.checkpoint(profile,value))
                 if route=='/clear-draft':return self.json(w.remote_client.clear(profile,value))
                 raise ValueError('Unknown local remote-project mutation')
+            if path=='/api/ssh/inspect':return self.json(w.ssh_jobs.inspect(value))
+            if path=='/api/ssh/job':return self.json(w.ssh_jobs.start(value.get('action'),value.get('profile',{})))
+            if path=='/api/ssh/browse':
+                if not w.dialogs:raise ValueError('Native file selection is unavailable; enter a key path instead')
+                return self.json({'path':w.dialogs.choose('ssh_key')})
             if path=='/api/resume':
                 self.server.lifetime.reserve_launch()
                 return self.json({'ready':True})
@@ -619,8 +630,9 @@ def main():
 
 if __name__=='__main__':
     if len(sys.argv)>1 and sys.argv[1]=='--ssh-worker':
-        from remote_worker import run
-        raise SystemExit(run(Path(sys.argv[2])))
+        import remote_worker
+        sys.argv=[sys.argv[0],sys.argv[2]]
+        raise SystemExit(remote_worker.main())
     try:
         main()
     except Exception as error:

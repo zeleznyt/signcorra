@@ -69,7 +69,7 @@ window.addEventListener('message',async event=>{
     if(Object.keys(dirtyClips).length || restoreContext?.edited)throw Error('Remote work is not saved. Preserve a batch backup and resolve pending edits before leaving.');
     if(message.type==='signcorra:remote-settings'){
       if(!['simple','advanced'].includes(message.mode) || typeof message.reviewer!=='string' || !message.reviewer.trim() || message.reviewer.length>200)throw Error('Choose a valid mode and annotator name.');
-      reviewer=message.reviewer;persistReviewerPreference(reviewer);$('reviewer').value=reviewer;transport.mode=message.mode;render();transport.remember();await remotePrefsChain;
+      reviewer=message.reviewer;persistReviewerPreference(reviewer);$('reviewer').value=reviewer;transport.mode=message.mode;render();document.activeElement?.blur?.();document.body.tabIndex=-1;document.body.focus();transport.remember();await remotePrefsChain;
     }
     parent.postMessage({type:'signcorra:remote-flushed',session:transport.id,request:message.request,reviewer,mode:transport.mode},location.origin);
   }catch(error){parent.postMessage({type:'signcorra:remote-flushed',session:transport.id,request:message.request,error:error.message,reviewer,mode:transport.mode},location.origin);}
@@ -152,7 +152,7 @@ Object.assign(window.SIGNCORRA_TRANSPORT,{
       .remote-simple-choices{display:flex;justify-content:center;gap:1rem}.remote-simple-choices button{font-size:1.2rem;font-weight:bold;padding:.7rem 2rem}#remote-simple-extra>h2,#remote-simple-decision{text-align:center}#remote-simple-context{background:#edf3f5;padding:.7rem;border-radius:6px}
       #remote-simple-yes{border:3px solid #31985a}#remote-simple-yes.selected{background:#c9eed5}#remote-simple-no{border:3px solid #c74750}#remote-simple-no.selected{background:#ffd9dc}
       body.remote-simple>#desktop-tools,body.remote-simple>nav,body.remote-simple #source-comments,body.remote-simple #source-review,body.remote-simple #mark,body.remote-simple #sampling-note,body.remote-simple #reference-summary,body.remote-simple #main>section:nth-child(2)>h2,body.remote-simple #playback-status,body.remote-simple #groups .group>h3,body.remote-simple .video-actions,body.remote-simple .reference-comments{display:none!important}
-      body.remote-simple #main{grid-template-columns:1fr 1fr;gap:1rem;max-width:1100px;margin:auto}body.remote-simple .sticky{position:static;display:flex;flex-direction:column}body.remote-simple #source-labels{order:-1}body.remote-simple .sticky>h1{display:none}body.remote-simple #groups .alternative-row,body.remote-simple #groups .group,body.remote-simple #groups article{border:0;box-shadow:none;background:transparent;padding:0;margin:0}body.remote-simple #groups .grid{display:block}body.remote-simple video{max-height:38vh}body.remote-simple .controls{align-items:center}body.remote-simple #source-labels{font-size:1rem}
+      body.remote-simple #main{grid-template-columns:1fr 1fr;gap:1rem;max-width:1100px;margin:auto}body.remote-simple .sticky{position:static;display:flex;flex-direction:column}body.remote-simple #source-labels{order:-1}body.remote-simple .sticky>h1{display:none}body.remote-simple #groups .alternative-row,body.remote-simple #groups .group,body.remote-simple #groups article{border:0;box-shadow:none;background:transparent;padding:0;margin:0}body.remote-simple #groups .grid{display:block}body.remote-simple video{max-height:38vh}body.remote-simple .controls{align-items:center}body.remote-simple #source-labels{font-size:1rem;margin:0 0 .5rem;min-height:2.5rem;display:flex;align-items:center}body.remote-simple #clip-id,body.remote-simple #clip-result{display:none}body.remote-simple #source{padding:0;border:0;margin:0}body.remote-simple #groups article>strong{display:flex;align-items:center;min-height:2.5rem;margin:0 0 .5rem;font-size:1rem}body.remote-simple #main>section{padding:0}body.remote-simple #main video{display:block;width:100%;height:38vh;object-fit:contain;margin:0}
       @media(max-width:700px){body.remote-simple #main{grid-template-columns:1fr}}`;
     document.head.append(style);this.installed=true;this.layout();
   },
@@ -176,6 +176,13 @@ Object.assign(window.SIGNCORRA_TRANSPORT,{
     this.remember();
   }
 });
+window.addEventListener('message',event=>{
+  const transport=window.SIGNCORRA_TRANSPORT,message=event.data;
+  if(event.origin!==location.origin || event.source!==parent || message?.type!=='signcorra:remote-navigate' || message.session!==transport.id || ![-1,1].includes(message.direction) || restoreContext || document.querySelector('dialog[open]'))return;
+  if(transport.mode==='simple')transport.navigateComparison(message.direction);
+  else $(message.direction<0?'previous':'next').click();
+});
+
 window.addEventListener('keydown',event=>{
   if(window.SIGNCORRA_TRANSPORT.mode!=='simple' || !['ArrowLeft','ArrowRight'].includes(event.key) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat || restoreContext || event.target?.closest?.('input,textarea,select,video,[contenteditable]'))return;
   event.preventDefault();event.stopImmediatePropagation();window.SIGNCORRA_TRANSPORT.navigateComparison(event.key==='ArrowLeft'?-1:1);

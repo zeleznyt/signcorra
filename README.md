@@ -4,7 +4,7 @@
 
 # SignCorra
 
-**Sign Correspondence Annotation Tool** · v0.3.0-beta.11
+**Sign Correspondence Annotation Tool** · v0.3.0-beta.12
 
 Compare dictionary-like video resources and record exact video correspondences.
 Built for reviewing lexical overlap in sign-language resources, including low-resource settings.
@@ -45,8 +45,10 @@ Export results supports unfinished progress snapshots; Import progress previews
 changes before restoring them into the same project.
 The desktop runs the interface locally and streams JSON/videos through personal
 SSH (native or WSL). Shared saves remain transactional on remote storage; [remote desktop guide](docs/OFFLINE_REVIEW.md#connect-to-an-existing-remote-server).
-The welcome screen includes setup instructions and a downloadable data-only
-service bundle. Existing compatible servers can supply data without a restart.
+The welcome screen includes setup overlays and a downloadable data-only
+service bundle. Choose Direct SSH (key/agent or password where permitted) for
+ordinary servers, or the cluster bridge for allocated nodes. No scheduler is
+needed for ordinary SSH servers. [Connection and key setup](docs/REMOTE_SETUP.md). Existing compatible servers can supply data without a restart.
 Source launchers and the full shared annotation interface remain available.
 
 ## Try locally
