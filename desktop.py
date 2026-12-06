@@ -446,6 +446,12 @@ class Handler(BaseHTTPRequestHandler):
                 identity=value.get('id')
                 if not any(profile['id']==identity for profile in w.client.data['connections']):raise ValueError('Saved remote project not found')
                 return self.json(w.remote_client.preferences(identity,value.get('preferences')))
+            if path=='/api/connection/remove':
+                with w.lock:
+                    status=w.remote.status()
+                    if status.get('profile_id')==value.get('id') and status.get('phase') not in ('closed','failed'):raise ValueError('Disconnect this connection before removing it')
+                    w.client.remove_connection(value.get('id'))
+                    return self.json({'removed':True})
             if path=='/api/remote/select':
                 with w.lock:
                     w.client.select_remote(value.get('id'))

@@ -177,6 +177,18 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(response.status,200)
         self.assertEqual(json.loads(raw)['states']['source01::x']['pair_comments']['3'],'Recovered through HTTP')
 
+    def test_remove_connection_keeps_annotations_and_other_profiles(self):
+        self.login()
+        for identity in ('one','two'):
+            self.workspace.client.connection({'id':identity,'host':'server.invalid','username':'reviewer','connection_type':'direct'})
+        self.workspace.client.select_remote('one');self.workspace.client.opened_remote('one')
+        before=self.workspace.project.data()['progress']
+        response,raw=self.request('/api/connection/remove',{'id':'one'})
+        self.assertEqual(response.status,200)
+        state=ClientState(self.workspace.client.path).data
+        self.assertEqual([p['id'] for p in state['connections']],['two']);self.assertIsNone(state['selected_remote']);self.assertNotIn('one',state['remote_opened'])
+        self.assertEqual(self.workspace.project.data()['progress'],before)
+
     def test_connection_username_saved_without_secrets(self):
         state=ClientState(self.root/'profile.json')
         profile={'id':'one','host':'frontend.invalid','username':'reviewer01','endpoint':'/shared/project/connection.json','transport':'native','key_path':''}

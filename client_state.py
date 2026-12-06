@@ -46,6 +46,14 @@ class ClientState:
         self.data['connections'] = [p for p in self.data['connections'] if p['id'] != profile['id']]+[dict(profile)]
         self.save()
 
+    def remove_connection(self, identity):
+        """Forget a personal shortcut only; retain recovery drafts and shared work."""
+        if not any(p['id']==identity for p in self.data['connections']):raise ValueError('Saved connection not found')
+        self.data['connections']=[p for p in self.data['connections'] if p['id']!=identity]
+        self.data.get('remote_opened',{}).pop(identity,None)
+        if self.data.get('selected_remote')==identity:self.data['selected_remote']=None
+        self.save()
+
     def select_remote(self, identity):
         if identity is not None and not any(p['id']==identity for p in self.data['connections']):
             raise ValueError('Saved remote project not found')

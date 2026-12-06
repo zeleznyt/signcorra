@@ -332,7 +332,7 @@ separate in Advanced. Selection markers stay beside their button text.
 
 ## Connect to an existing remote server
 
-On the welcome screen expand **Connect to a remote server**. Supply a name,
+On the welcome screen choose **Setup remote**. Supply a connection name,
 frontend hostname, your own SSH username and the absolute shared connection JSON
 path supplied by the deployment operator. This is a path on the remote Linux
 server, not a local Windows file or a video directory; the app cannot infer it
@@ -381,7 +381,7 @@ actual Windows/WSL authentication/networking still requires a user-side test.
 
 Saved remote connections also appear in the welcome project list, labelled Remote
 alongside Local entries. Selecting an entry restores its connection fields without
-changing its last-opened date; Resume remote project opens the SSH console. Only a
+changing its last-opened date; Connect opens the SSH console. Only a
 verified ready connection records an opening. The last selection survives relaunch
 and does not automatically authenticate. Current remote entries represent one
 deployment/connection each, not projects discovered by browsing a cluster. The

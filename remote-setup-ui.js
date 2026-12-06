@@ -15,6 +15,15 @@
     get('remote-auth-help').textContent=direct?'Use your own SSH account. Password-only works if that server permits it; enter the password in the SSH console. It is never saved.':'Frontend login may use a password, but the private bridge requires your authorized key or agent. Password-only cannot be used for this service hop.';
     get('ssh-browse').disabled=get('remote-transport').value==='wsl';
   };
+  get('remote-key-help').onclick=()=>{get('ssh-key-tools').open=true;get('ssh-key-tools').scrollIntoView({block:'start'});get('ssh-inspect').focus({preventScroll:true});};
+  window.guideRemoteFailure=text=>{
+    const help=get('remote-action-help');help.hidden=false;get('remote-key-help').hidden=true;
+    if(get('remote-type').value==='direct' && get('remote-auth').value==='password'){help.textContent='Password login was rejected. Check your username, complete the password prompt in the console, and confirm the server permits password login. Alternatively choose an authorized key.';}else if(/Permission denied|Authentication was rejected/i.test(text)){
+      help.textContent='SSH rejected the selected identity. Open Find, reuse or create an SSH key below: choose the correct Native/WSL environment, find and select an existing key, or create one; then authorize its public key for this project. Save setup and retry Connect from the welcome screen.';
+      get('ssh-key-tools').open=true;get('remote-key-help').hidden=false;
+    }else help.textContent='Check the SSH error below, correct the connection settings, save setup and retry Connect from the welcome screen.';
+    help.scrollIntoView({block:'nearest'});
+  };
   get('remote-open').onclick=()=>{setup.showModal();window.updateRemoteSetup();};
   get('remote-setup-close').onclick=()=>setup.close();
   get('remote-guide-open').onclick=()=>{get('remote-guide-frame').src='/remote-setup';guide.showModal();};
@@ -22,7 +31,7 @@
   get('remote-type').onchange=window.updateRemoteSetup;
   get('remote-transport').onchange=()=>{get('ssh-key-list').replaceChildren();get('remote-key').value='';get('ssh-public').value='';get('ssh-confirm').checked=false;message('SSH environment changed. Inspect keys in this environment before selecting one.');window.updateRemoteSetup();};
   async function inspect(){
-    message('Inspecting public identities in the selected SSH environment…');
+    get('ssh-inspect-message').textContent='Inspecting public identities in the selected SSH environment…';
     try{
       const p=profile();const value=await api('/api/ssh/inspect',{transport:p.transport,...(p.host && p.username?{host:p.host,username:p.username}:{})});
       get('ssh-key-list').replaceChildren();get('ssh-new-path').value=value.default_path;
@@ -30,11 +39,11 @@
         const button=document.createElement('button');button.textContent=(key.source==='agent'?'SSH agent':key.path)+' · '+key.fingerprint+(key.usable?'':' · public file only');button.disabled=!key.usable;
         button.onclick=()=>{get('remote-key').value=key.path;get('remote-auth').value=key.source==='agent'?'auto':'key';get('ssh-public').value=key.public_key || '';get('ssh-confirm').checked=false;message('Identity selected. If it is not authorized for this server/project yet, authorize its public key below.');};get('ssh-key-list').append(button);
       }
-      message(value.keys.length?'Select an existing identity, or create a separate app key. Agent: '+value.agent+'.':'No public identities found here. Browse an existing private-key path, use your existing WSL environment, or create a new key.');
-    }catch(error){message(error.message,true);}
+      const notice=get('ssh-inspect-message');notice.textContent=value.keys.length?'Select an existing identity below. Agent: '+value.agent+'.':'No public identities found in this environment. Browse your existing private-key file, switch to WSL if your key is there, or create a new key below and authorize it.';notice.classList.toggle('error',!value.keys.some(key=>key.usable));notice.scrollIntoView({block:'nearest'});
+    }catch(error){get('ssh-inspect-message').textContent=error.message;get('ssh-inspect-message').classList.toggle('error',true);}
   }
   get('ssh-inspect').onclick=inspect;
-  get('ssh-browse').onclick=async()=>{try{const result=await api('/api/ssh/browse',{});if(result.path){get('remote-key').value=result.path;get('remote-auth').value='key';get('ssh-public').value='';get('ssh-confirm').checked=false;message('Existing key selected. Read its public key to inspect/export it.');}}catch(error){message(error.message,true);}};
+  get('ssh-browse').onclick=async()=>{try{const result=await api('/api/ssh/browse',{});if(result.path){get('remote-key').value=result.path;get('remote-auth').value='key';get('ssh-public').value='';get('ssh-confirm').checked=false;message('Existing key selected. Show its public key to inspect/export it.');}}catch(error){message(error.message,true);}};
   async function poll(){
     try{
       const result=await api('/api/ssh/status');message(result.message || result.phase,result.phase==='failed');
@@ -61,7 +70,7 @@
     }catch(error){setBusy(false);message(error.message,true);}
   }
   get('ssh-create').onclick=()=>job('create_key');get('ssh-read').onclick=()=>job('read_public');get('ssh-authorize').onclick=()=>job('authorize_key');
-  get('ssh-copy').onclick=async()=>{try{if(!get('ssh-public').value)throw Error('Select or read a public key first.');await navigator.clipboard.writeText(get('ssh-public').value);message('Public key copied. Never send private-key contents.');}catch(error){message(error.message,true);}};
+  get('ssh-copy').onclick=async()=>{try{if(!get('ssh-public').value)throw Error('Select or read a public key first.');await navigator.clipboard.writeText(get('ssh-public').value);message('Public key copied to clipboard. Never send private-key contents.');}catch(error){message(error.message,true);}};
   get('ssh-export').onclick=()=>{if(!get('ssh-public').value){message('Select or read a public key first.',true);return;}const url=URL.createObjectURL(new Blob([get('ssh-public').value+'\n'],{type:'text/plain'})),link=document.createElement('a');link.href=url;link.download='signcorra_ed25519.pub';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
   window.updateRemoteSetup();
 })();

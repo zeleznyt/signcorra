@@ -19,6 +19,24 @@ requires an allocation. Do not serve data on a login node contrary to site polic
 Setup and instructions open as overlays in the desktop tab; closing them leaves
 project selection intact. No password/passphrase is accepted or stored in a form.
 
+### Save setup, then connect
+
+**Setup remote** edits connection settings without needing an annotator name.
+Choose **Save setup** to return to welcome; its connection name appears beside
+Setup remote and Connect. Choose your annotator name and Simple/Advanced mode,
+then **Connect**. Saving/selecting a shortcut does not update its last-opened date.
+Remove an unwanted shortcut with **Remove saved connection** inside setup; this
+keeps shared annotations, SSH keys and local recovery copies. Disconnect an active
+session before removing its shortcut.
+
+Authentication failures retain technical details and show an actionable warning
+at the top of setup, with a shortcut to key onboarding. No-key feedback appears
+immediately beside Find existing keys. Cancel connection is shown only while an
+attempt is pending. A failed attempt is cleaned up so Connect can retry.
+**Copy public key to clipboard** is sufficient for most manual enrollment; saving
+a `.pub` file is optional, under a collapsed control. **Show public key** displays
+public identity only; it does not authorize access.
+
 ### Direct SSH (no connection file)
 
 Prepare the same catalog/resource/config files below, omitting the `remote` block
@@ -42,7 +60,7 @@ In setup, choose Native OpenSSH or WSL first: these environments have separate
 key paths, agents and known-host files. **Find existing keys** inspects public
 files, configured IdentityFile paths and agent public identities; it never reads
 private-key bytes. Select an identity or browse a native key path. For WSL enter
-a Linux path. **Read public key** may prompt in the console for a passphrase when
+a Linux path. **Show public key** may prompt in the console for a passphrase when
 no `.pub` file exists. **Create new Ed25519 key** prompts via ssh-keygen and refuses
 existing private/public filenames. Keep the default app-specific name or choose
 a new filename. Creating a key does not grant remote access.

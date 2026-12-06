@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0-beta.13 — clearer connection setup
+
+- Save remote setup separately from connecting with annotator name and mode.
+- Remove personal connection shortcuts without deleting annotations or keys.
+- Guide rejected SSH identities to key setup; show empty-key feedback beside Find.
+- Clean failed attempts and hide Cancel when no connection attempt is pending.
+- Explain Show public key, name clipboard actions explicitly, make file export optional.
+- Explicitly paint unfinished items white, avoiding inherited batch colors.
+
 ## 0.3.0-beta.12 — SSH onboarding overlays
 
 - Keep remote setup and instructions in modal overlays in the main app tab.
