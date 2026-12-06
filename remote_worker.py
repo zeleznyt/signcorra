@@ -35,7 +35,7 @@ def atomic(path,value):
 
 def validate(profile):
     allowed={'id','name','host','username','endpoint','key_path','transport','connection_type','auth_method','ssh_port','http_port'}
-    if not isinstance(profile,dict) or set(profile)-allowed or any(not isinstance(v,str) or len(v)>4096 or '\0' in v for v in profile.values()):raise ValueError('Use nonsecret connection fields only')
+    if not isinstance(profile,dict) or set(profile)-allowed or any(not isinstance(v,str) or len(v)>4096 or any(c in v for c in ('\0','\n','\r')) or 'PRIVATE KEY' in v for v in profile.values()):raise ValueError('Use nonsecret connection fields only')
     if not re.fullmatch('[A-Za-z0-9_.-]+',profile.get('host','')) or profile['host'].startswith('-'):raise ValueError('Invalid frontend host')
     if not re.fullmatch('[A-Za-z0-9_-]+',profile.get('username','')) or profile['username'].startswith('-'):raise ValueError('Invalid SSH username')
     if profile.get('connection_type','bridge') not in ('bridge','direct'):raise ValueError('Choose a direct SSH server or cluster bridge')

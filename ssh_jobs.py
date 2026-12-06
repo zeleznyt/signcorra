@@ -24,7 +24,7 @@ class SSHJobs:
         if value.get('transport','native') not in ('native','wsl'):raise ValueError('Choose a supported SSH environment')
         if os.name!='nt' and value.get('transport')=='wsl':raise ValueError('WSL is available in the Windows desktop build')
         if set(value)-{'transport','key_path','host','username','endpoint','connection_type','ssh_port','auth_method','http_port','public_key','config_path','confirmed'}:raise ValueError('Key setup accepts nonsecret settings only')
-        if any(not isinstance(v,(str,bool)) or isinstance(v,str) and ('\0' in v or len(v)>24000) for v in value.values()):raise ValueError('Invalid setup fields')
+        if any(not isinstance(v,(str,bool)) or isinstance(v,str) and ('\0' in v or '\n' in v or '\r' in v or 'PRIVATE KEY' in v or len(v)>24000) for v in value.values()):raise ValueError('Invalid setup fields')
         if action=='authorize_key':
             if value.get('confirmed') is not True:raise ValueError('Confirm public-key authorization first')
             from remote_worker import validate

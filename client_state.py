@@ -39,7 +39,7 @@ class ClientState:
     def connection(self, profile):
         if not isinstance(profile, dict) or set(profile)-self.PROFILE_FIELDS:
             raise ValueError('Connection profiles may contain nonsecret fields only; passwords are never saved')
-        if any(not isinstance(value, str) or len(value) > 4096 for value in profile.values()):
+        if any(not isinstance(value, str) or len(value) > 4096 or any(c in value for c in ('\0','\n','\r')) or 'PRIVATE KEY' in value for value in profile.values()):
             raise ValueError('Invalid connection profile')
         if not profile.get('id') or not profile.get('host') or not profile.get('username'):
             raise ValueError('Host and username are required')

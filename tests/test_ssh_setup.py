@@ -55,7 +55,7 @@ class SSHSetupTests(unittest.TestCase):
         profile=dict(id='test',host='server.invalid',username='reviewer',connection_type='direct',auth_method='password',ssh_port='22',http_port='8787')
         self.assertEqual(validate(profile),profile)
         self.assertIn('PubkeyAuthentication=no',identity_options(profile))
-        for extra in ({'password':'secret'},{'passphrase':'secret'},{'connection_type':'bridge','endpoint':'/shared/bridge/connection.json'},{'ssh_port':'-bad'}):
+        for extra in ({'password':'secret'},{'passphrase':'secret'},{'key_path':'-----BEGIN OPENSSH PRIVATE KEY-----'},{'connection_type':'bridge','endpoint':'/shared/bridge/connection.json'},{'ssh_port':'-bad'}):
             with self.assertRaises(ValueError):validate(dict(profile,**extra))
 
     def test_failed_ssh_detail_survives_console_exit(self):

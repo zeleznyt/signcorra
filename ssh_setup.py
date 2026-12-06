@@ -62,7 +62,7 @@ def inspect_keys(home=None,host='',username=''):
 
 
 def key_path(value):
-    if not isinstance(value,str) or not value.strip() or '\0' in value or '\n' in value:raise ValueError('Choose a local key filename')
+    if not isinstance(value,str) or not value.strip() or '\0' in value or '\n' in value or '\r' in value or 'PRIVATE KEY' in value:raise ValueError('Choose a local key filename')
     path=Path(os.path.expandvars(value)).expanduser()
     if not path.is_absolute():raise ValueError('Use an absolute key path, or ~/.ssh/filename')
     return path
