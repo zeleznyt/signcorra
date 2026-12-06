@@ -30,7 +30,7 @@ window.SIGNCORRA_TRANSPORT={
     remotePrefsChain.catch(()=>tell('Personal remote settings could not be saved on this computer.',true));
   },
   async restore(){
-    const prefs=await this.client('/preferences');this.loadedPreferences=prefs;this.mode=prefs.mode || 'advanced';this.reference=prefs.reference || '';
+    const prefs=await this.client('/preferences');this.loadedPreferences=prefs;this.mode=prefs.mode || 'advanced';this.reference=prefs.reference || '';this.lastPreferences=null;
     if(typeof prefs.reviewer==='string'){reviewer=prefs.reviewer;persistReviewerPreference(reviewer);}
     if(prefs.speed)$('speed').value=String(prefs.speed);
     if(typeof prefs.loop==='boolean')$('loop').checked=prefs.loop;
@@ -73,7 +73,7 @@ window.addEventListener('message',async event=>{
   try{
     // Even when the remote write fails, finish local recovery/preferences before
     // reporting that Disconnect was refused. A quick reload must retain them.
-    await remoteCheckpointChain;transport.remember();await remotePrefsChain;
+    await remoteCheckpointChain;transport.lastPreferences=null;transport.remember();await remotePrefsChain;
     if(saveError)throw saveError;
     if(Object.keys(dirtyClips).length || restoreContext?.edited)throw Error('Remote work is not saved. Preserve a batch backup and resolve pending edits before leaving.');
     if(message.type==='signcorra:remote-settings'){
@@ -86,7 +86,7 @@ window.addEventListener('message',async event=>{
 
 /** A presentation of the same original-numbered clip states, never a new store. */
 Object.assign(window.SIGNCORRA_TRANSPORT,{
-  mode:'advanced',reference:'',installed:false,pairs:null,navigationTarget:null,navigationChain:Promise.resolve(),
+  mode:'advanced',reference:'',installed:false,pairs:null,navigationDirection:0,navigationBusy:false,navigationChain:Promise.resolve(),
   comparisons(){
     if(!this.pairs)this.pairs=Object.entries(catalog.batches).flatMap(([name,clips])=>clips.flatMap(clip=>sampledReferences(referenceChoices(catalog,clip)).map(ref=>({batch:name,source:clip.clip_id,reference:ref.clip_id,number:ref.number}))));
     return this.pairs;
@@ -106,26 +106,36 @@ Object.assign(window.SIGNCORRA_TRANSPORT,{
     return '';
   },
   navigateComparison(direction){
-    if(![-1,1].includes(direction))return this.navigationChain;
-    const pairs=this.comparisons();
-    const current=this.navigationTarget || {batch,source:item().clip_id,reference:this.reference};
-    let index=pairs.findIndex(pair=>pair.batch===current.batch && pair.source===current.source && pair.reference===current.reference);
-    if(index<0)index=pairs.findIndex(pair=>pair.batch===batch && pair.source===item().clip_id && pair.reference===this.reference);
-    const next=pairs[index+direction];if(!next)return this.navigationChain;
-    // Reserve the destination synchronously. A burst of key events advances
-    // from the latest requested destination instead of racing stale DOM state.
-    this.navigationTarget=next;
-    this.navigationChain=this.navigationChain.catch(()=>{}).then(async()=>{
-      if(restoreContext?.edited)throw Error('Finish or close the recovery preview before navigating.');
-      await save();if(Object.keys(dirtyClips).length)throw Error('Resolve pending edits before navigating.');
-      this.reference=next.reference;
-      if(next.batch===batch && next.source===item().clip_id)render();else await loadBatch(next.batch,next.source);
-      // Keep the reserved cursor through asynchronous batch loading. A keypress
-      // during load must advance from its destination, never stale item 0/state.
-      if(this.navigationTarget===next)this.navigationTarget=null;
-      this.remember();
-    }).catch(error=>{this.navigationTarget=null;tell(error.message,true);});
+    if(![-1,1].includes(direction))return;
+    // Queue every keypress as a step; the cursor is read only after the prior
+    // async load finishes, so batch changes cannot fall back to stale item state.
+    this.navigationDirection+=direction;
+    if(!this.navigationBusy){
+      this.navigationBusy=true;
+      this.navigationChain=this.drainNavigation();
+    }
     return this.navigationChain;
+  },
+  async drainNavigation(){
+    try{
+      while(this.navigationDirection){
+        const direction=Math.sign(this.navigationDirection);
+        this.navigationDirection-=direction;
+        if(restoreContext?.edited)throw Error('Finish or close the recovery preview before navigating.');
+        await save();
+        if(Object.keys(dirtyClips).length)throw Error('Resolve pending edits before navigating.');
+        const pairs=this.comparisons();
+        const index=pairs.findIndex(pair=>pair.batch===batch && pair.source===item().clip_id && pair.reference===this.reference);
+        if(index<0)throw Error('Current comparison is missing from the frozen navigation list.');
+        const next=pairs[index+direction];
+        if(!next){this.navigationDirection=0;break;}
+        this.reference=next.reference;
+        if(next.batch===batch && next.source===item().clip_id)render();
+        else await loadBatch(next.batch,next.source);
+        this.remember();
+      }
+    }catch(error){this.navigationDirection=0;tell(error.message,true);}
+    finally{this.navigationBusy=false;}
   },
   choose(decision){
     const ref=this.currentReference();if(!ref)return;
