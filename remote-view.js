@@ -154,7 +154,18 @@ Object.assign(window.SIGNCORRA_TRANSPORT,{
       body.remote-simple>#desktop-tools,body.remote-simple>nav,body.remote-simple #source-comments,body.remote-simple #source-review,body.remote-simple #mark,body.remote-simple #sampling-note,body.remote-simple #reference-summary,body.remote-simple #main>section:nth-child(2)>h2,body.remote-simple #playback-status,body.remote-simple #groups .group>h3,body.remote-simple .video-actions,body.remote-simple .reference-comments{display:none!important}
       body.remote-simple #main{grid-template-columns:1fr 1fr;gap:1rem;max-width:1100px;margin:auto}body.remote-simple .sticky{position:static;display:flex;flex-direction:column}body.remote-simple #source-labels{order:-1}body.remote-simple .sticky>h1{display:none}body.remote-simple #groups .alternative-row,body.remote-simple #groups .group,body.remote-simple #groups article{border:0;box-shadow:none;background:transparent;padding:0;margin:0}body.remote-simple #groups .grid{display:block}body.remote-simple video{max-height:38vh}body.remote-simple .controls{align-items:center}body.remote-simple #source-labels{font-size:1rem;margin:0 0 .5rem;min-height:2.5rem;display:flex;align-items:center}body.remote-simple #clip-id,body.remote-simple #clip-result{display:none}body.remote-simple #source{padding:0;border:0;margin:0}body.remote-simple #groups article>strong{display:flex;align-items:center;min-height:2.5rem;margin:0 0 .5rem;font-size:1rem}body.remote-simple #main>section{padding:0}body.remote-simple #main video{display:block;width:100%;height:38vh;object-fit:contain;margin:0}
       @media(max-width:700px){body.remote-simple #main{grid-template-columns:1fr}}`;
-    document.head.append(style);this.installed=true;this.layout();
+    document.head.append(style);this.installed=true;
+    if(window.ResizeObserver){this.labelObserver=new ResizeObserver(()=>this.alignSimpleLabels());this.labelObserver.observe($('main'));}
+    this.layout();
+  },
+  alignSimpleLabels(){
+    const source=$('source-labels'),reference=document.querySelector('#groups article>strong');
+    if(!source || !reference)return;source.style.minHeight='';reference.style.minHeight='';
+    if(this.mode!=='simple')return;
+    // Share the actual caption height: long alternative labels must not push
+    // only one video down, including after resizing the browser window.
+    const height=Math.ceil(Math.max(source.getBoundingClientRect().height,reference.getBoundingClientRect().height));
+    source.style.minHeight=height+'px';reference.style.minHeight=height+'px';
   },
   layout(){
     if(!this.installed || !items?.length)return;
@@ -173,7 +184,7 @@ Object.assign(window.SIGNCORRA_TRANSPORT,{
     const input=$('remote-simple-comment');if(document.activeElement!==input)input.value=ref?state().pair_comments?.[ref.number] || '':'';
     input.disabled=!ref || !catalog.capabilities.includes('pair-comments-v1');
     $('remote-simple-comment-help').textContent=input.disabled?'Per-video comments require the current remote data service. Existing source comments are preserved and editable in Advanced.':'';
-    this.remember();
+    this.alignSimpleLabels();this.remember();
   }
 });
 window.addEventListener('message',event=>{

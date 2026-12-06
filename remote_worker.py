@@ -40,6 +40,7 @@ def validate(profile):
     if not re.fullmatch('[A-Za-z0-9_-]+',profile.get('username','')) or profile['username'].startswith('-'):raise ValueError('Invalid SSH username')
     if profile.get('connection_type','bridge') not in ('bridge','direct'):raise ValueError('Choose a direct SSH server or cluster bridge')
     if profile.get('auth_method','auto') not in ('auto','key','password'):raise ValueError('Choose an SSH authentication method')
+    if profile.get('auth_method')=='key' and not profile.get('key_path','').strip():raise ValueError('Select an existing key or create one before choosing key authentication')
     if profile.get('auth_method')=='password' and profile.get('connection_type','bridge')!='direct':raise ValueError('Password-only is available for Direct SSH. The cluster bridge private hop requires an authorized key; frontend login may still use a password.')
     for key,default in [('ssh_port','22'),('http_port','8787')]:
         if not str(profile.get(key,default)).isdigit() or not 1<=int(profile.get(key,default))<=65535:raise ValueError('Invalid '+key)
