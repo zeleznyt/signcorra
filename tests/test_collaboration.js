@@ -111,7 +111,7 @@ async function collaborationTests() {
       await control.applyRecovery();
       check(saved.states['source01::x'].partial_matches==='1' && saved.states['source01::x'].matches[0]==='2','Manual per-video full/partial decisions');
       check(saved.states['source01::x'].reviewed===false,'Manually merged evidence must be reviewed again');
-      document.querySelectorAll('button').find(n=>n.textContent==='Match all shown signers').onclick();await control.save();
+      document.querySelectorAll('button').find(n=>n.textContent==='Match all').onclick();await control.save();
       cards=document.querySelectorAll('[data-number]');
       delayNext=true;cards[0].querySelector('[data-match]').onclick();const saving=control.save();
       for(let i=0;i<10;i++)await Promise.resolve();
