@@ -350,7 +350,6 @@ async function loadBatchProgress() {
 }
 function navigation() {
   $('clips').replaceChildren();
-  $('clips').style.setProperty('--clip-number-width',String(items.length).length+'ch');
   items.forEach((clip,i)=>{
     const status=reviewStatus(states[clip.clip_id]),button=document.createElement('button');
     const text={pending:'Not finished',matched:'Matched',rejected:'Rejected',flagged:'Flagged'}[status];
