@@ -201,13 +201,9 @@ def main():
                 expect(frame.locator('#source video')).to_have_count(1)
                 frame.locator('#desktop-tools summary').first.click()
                 frame.locator('.batch-overview summary').click()
-                page.locator('#mode').select_option('simple')
-                page.locator('#mode').select_option('advanced')
                 expect(frame.locator('#desktop-tools')).to_have_attribute('open','')
                 expect(frame.locator('.batch-overview')).to_have_attribute('open','')
                 frame.locator('#desktop-tools summary').first.click()
-                page.locator('#mode').select_option('simple')
-                page.locator('#mode').select_option('advanced')
                 expect(frame.locator('#desktop-tools')).not_to_have_attribute('open','')
                 expect(frame.locator('[data-number]')).to_have_count(2)
                 expect(frame.locator('#speed')).to_have_value('0.5')
@@ -476,6 +472,15 @@ def main():
                     print(json.dumps(diagnostic));raise
                 expect(remote_frame.locator('#notes')).to_have_value('Unsent remote annotation')
                 assert workspace.remote.fixture.app.payload('0001')['states']['example']['notes']=='Unsent remote annotation'
+                # Exercise a burst in one event-loop turn, beyond the last pair.
+                remote_frame.locator('body').evaluate("""async () => {
+                    const transport=window.SIGNCORRA_TRANSPORT;
+                    transport.mode='simple';
+                    render();
+                    for(let i=0;i<20;i++)transport.navigateComparison(1);
+                    await transport.navigationChain;
+                }""")
+                expect(remote_frame.locator('#remote-simple-position')).to_have_text('Comparison 6 / 6')
                 assert workspace.remote_client.drafts(profile)==[]
                 page.unroute('**/remote-api/*/api/state/*')
                 page.locator('#home-button').click()

@@ -130,8 +130,11 @@ Object.assign(window.SIGNCORRA_TRANSPORT,{
         const next=pairs[index+direction];
         if(!next){this.navigationDirection=0;break;}
         this.reference=next.reference;
-        if(next.batch===batch && next.source===item().clip_id)render();
-        else await loadBatch(next.batch,next.source);
+        if(next.batch===batch){
+          current=items.findIndex(clip=>clip.clip_id===next.source);
+          active=0;
+          render();
+        }else await loadBatch(next.batch,next.source);
         this.remember();
       }
     }catch(error){this.navigationDirection=0;tell(error.message,true);}

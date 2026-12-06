@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0-beta.15 — remote navigation and resume
+
+- Process rapid comparison navigation in order and reuse the loaded batch.
+- Flush the current remote review position before leaving the workspace.
+
 ## 0.3.0-beta.14 — connection cues and responsive mode changes
 
 - Name the Connect button and explain the required annotator name beside it.
