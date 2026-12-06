@@ -582,7 +582,7 @@ async function leaveRemoteFrame(settings=null){
     const received=event=>{
       if(event.origin!==location.origin || event.source!==frame.contentWindow || event.data?.type!=='signcorra:remote-flushed' || event.data.session!==remoteSessionId || event.data.request!==request)return;
       if(event.data.mode)$('mode').value=event.data.mode;if(typeof event.data.reviewer==='string')$('reviewer').value=event.data.reviewer;
-      if(event.data.error){remoteLeaveError='Cannot disconnect: '+event.data.error+' Workspace remains open; preserve a batch backup if needed.';done(false);}else{if(event.data.mode)$('mode').value=event.data.mode;if(typeof event.data.reviewer==='string')$('reviewer').value=event.data.reviewer;done(true);}
+      if(event.data.error){remoteLeaveError='Cannot disconnect: '+event.data.error+' Workspace remains open; preserve a batch backup if needed.';done(false);}else done(true);
     };
     window.addEventListener('message',received);timer=setTimeout(()=>done(false),15000);
     frame.contentWindow.postMessage({type:settings?'signcorra:remote-settings':'signcorra:remote-flush',session:remoteSessionId,request,...(settings || {})},location.origin);
