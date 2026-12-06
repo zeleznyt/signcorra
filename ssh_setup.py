@@ -47,7 +47,7 @@ def inspect_keys(home=None,host='',username=''):
         if not path.is_file() and not public.is_file():continue
         record={'path':str(path),'source':'file','usable':path.is_file()}
         try:record.update(public_info(public.read_text(encoding='utf-8')))
-        except (OSError,ValueError,UnicodeError):record.update(fingerprint='Public file unavailable; use Read public key',type='unknown')
+        except (OSError,ValueError,UnicodeError):record.update(fingerprint='Public file unavailable; use Show public key',type='unknown')
         keys.append(record)
     agent='unavailable'
     try:

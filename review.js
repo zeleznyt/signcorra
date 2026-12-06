@@ -533,6 +533,7 @@ $('apply-progress-import').onclick=async()=>{
 
 function remoteFormProfile(){return {id:remoteProfileId || 'connection-'+Date.now().toString(36),name:$('remote-name').value.trim(),host:$('remote-host').value.trim(),username:$('remote-user').value.trim(),endpoint:$('remote-endpoint').value.trim(),key_path:$('remote-key').value.trim(),transport:$('remote-transport').value,connection_type:$('remote-type').value,auth_method:$('remote-auth').value,ssh_port:$('remote-ssh-port').value || '22',http_port:$('remote-http-port').value || '8787'};}
 async function saveRemoteSetup(){
+  if(remoteTimer || remoteActive)throw Error('Cancel the pending connection or disconnect before changing its saved setup.');
   const profile=remoteFormProfile(),name=$('welcome-reviewer').value.trim(),mode=$('welcome-mode').value;await api('/api/connection',profile);await api('/api/remote/preferences',{id:profile.id,preferences:{...(name?{reviewer:name}:{}),mode}});await api('/api/remote/select',{id:profile.id});remoteProfileId=profile.id;home=await api('/api/home');paintRecentProjects();populateWelcome();$('connection-settings').close?.();tell('Remote setup saved. Choose your annotator name and mode, then Connect.');
 }
 $('remote-save').onclick=()=>saveRemoteSetup().catch(error=>{$('remote-message').textContent=error.message;$('remote-message').classList.toggle('error',true);});
