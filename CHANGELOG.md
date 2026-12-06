@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2
+
+- Compact the video buttons and color the Match all and No match group actions.
+
 ## 0.3.1
 
 - Add **Reject all shown signers** to each reference group in Advanced review.
