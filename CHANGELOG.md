@@ -3,6 +3,7 @@
 ## 0.3.1
 
 - Add **Reject all shown signers** to each reference group in Advanced review.
+- Keep video buttons the same width when review status symbols appear.
 
 ## 0.3.0 — stable desktop release
 

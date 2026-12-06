@@ -350,11 +350,16 @@ async function loadBatchProgress() {
 }
 function navigation() {
   $('clips').replaceChildren();
+  $('clips').style.setProperty('--clip-number-width',String(items.length).length+'ch');
   items.forEach((clip,i)=>{
     const status=reviewStatus(states[clip.clip_id]),button=document.createElement('button');
     const text={pending:'Not finished',matched:'Matched',rejected:'Rejected',flagged:'Flagged'}[status];
     const marker=reviewMarker(states[clip.clip_id]);
-    button.textContent=(i+1)+(marker?' '+marker:'');
+    const number=document.createElement('span'), statusMarker=document.createElement('span');
+    number.className='clip-number';number.textContent=String(i+1);
+    statusMarker.className='clip-marker';statusMarker.textContent=marker;
+    statusMarker.setAttribute('aria-hidden','true');
+    button.append(number,statusMarker);
     button.title='Clip '+(i+1)+': '+text+(marker==='~'?' — selected matches; subset or review issue':'');button.setAttribute('aria-label',button.title);paintStatus(button,status);
     button.classList.toggle('active',i===current);button.onclick=()=>{current=i;active=0;render();};$('clips').append(button);
   });
