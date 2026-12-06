@@ -487,6 +487,30 @@ def main():
                 expect(page.locator('#home')).to_be_visible()
                 assert workspace.remote.stops==1
                 assert not any(path in ('/','/viewer.js','/remote-view.js') for method,path in workspace.remote.requests)
+                # Reconnect in Advanced and exercise the real preference API
+                # with a second batch whose second source is distinctly named.
+                def second_batch_catalog(route):
+                    response=route.fetch()
+                    value=response.json()
+                    first=value['batches']['0001'][0]
+                    value['batches']['0002']=[first,dict(first,clip_id='resume-source')]
+                    route.fulfill(response=response,json=value)
+                page.route('**/remote-api/*/api/catalog',second_batch_catalog)
+                page.route('**/remote-api/*/api/state/0002',lambda route:route.fulfill(json={'revision':0,'states':{}}))
+                page.locator('#welcome-mode').select_option('advanced')
+                page.locator('#remote-home-connect').click()
+                expect(remote_frame.locator('#main')).to_be_visible()
+                remote_frame.locator('#desktop-tools').evaluate('(e)=>e.open=true')
+                remote_frame.locator('#batch').select_option('0002')
+                remote_frame.locator('#clips button').nth(1).click()
+                expect(remote_frame.locator('#clip-id')).to_have_text('resume-source')
+                page.locator('#home-button').click()
+                expect(page.locator('#home')).to_be_visible()
+                page.locator('#remote-home-connect').click()
+                expect(remote_frame.locator('#clip-id')).to_have_text('resume-source')
+                expect(remote_frame.locator('#batch')).to_have_value('0002')
+                page.locator('#home-button').click()
+                expect(page.locator('#home')).to_be_visible()
                 expect(page.locator('#remote-saved')).to_contain_text('Synthetic remote')
                 page.locator('#recent .recent').filter(has_text='Synthetic review one').click()
                 page.locator('#start').click()
