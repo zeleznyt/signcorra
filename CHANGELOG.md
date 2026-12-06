@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0 — stable desktop release
+
+- Keep the remote batch selector neutral so it does not tint other batches.
+- Release the desktop app with offline projects, remote SSH review, Simple and Advanced modes, progress recovery, and resume.
+
 ## 0.3.0-beta.15 — remote navigation and resume
 
 - Process rapid comparison navigation in order and reuse the loaded batch.

@@ -333,7 +333,9 @@ function renderBatchProgress() {
     button.onclick=async()=>{try{await save();await loadBatch(name);}catch(error){tell(error.message,true);}};
     $('batch-progress').append(button);
   });
-  const done=batchProgress[batch];paintStatus($('batch'),done===undefined?'pending':batchStatus(done,catalog.batches[batch].length));
+  // Native dropdowns can use the select's background for every option.
+  // Keep the control neutral and apply progress colors to individual batches.
+  paintStatus($('batch'),'pending');
   renderOverallProgress();
 }
 async function loadBatchProgress() {

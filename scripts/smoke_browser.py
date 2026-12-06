@@ -399,8 +399,14 @@ def main():
                 expect(remote_frame.locator('#main')).to_be_visible()
                 expect(remote_frame.locator('#app-version')).to_contain_text('0.3.')
                 expect(remote_frame.locator('#groups video')).to_have_count(6)
-                neutral=remote_frame.locator('body').evaluate('''()=>{const select=document.createElement('select'),option=document.createElement('option');paintStatus(select,'partial');paintStatus(option,'pending');select.append(option);document.body.append(select);const color=getComputedStyle(option).backgroundColor;select.remove();return color;}''')
-                assert neutral=='rgb(255, 255, 255)',neutral
+                batch_colors=remote_frame.locator('body').evaluate("""() => {
+                    batchProgress[batch]=1;
+                    renderBatchProgress();
+                    const select=document.getElementById('batch');
+                    return [getComputedStyle(select).backgroundColor,
+                            getComputedStyle(select.selectedOptions[0]).backgroundColor];
+                }""")
+                assert batch_colors==['rgb(255, 255, 255)','rgb(230, 247, 237)'],batch_colors
                 expect(remote_frame.locator('#playback-status')).to_contain_text('All videos ready')
                 expect(page.locator('#reviewer')).to_have_value('Remote synthetic reviewer')
                 original_preferences=workspace.remote_client.preferences

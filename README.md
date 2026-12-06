@@ -4,7 +4,7 @@
 
 # SignCorra
 
-**Sign Correspondence Annotation Tool** · v0.3.0-beta.15
+**Sign Correspondence Annotation Tool** · v0.3.0
 
 Compare dictionary-like video resources and record exact video correspondences.
 Built for reviewing lexical overlap in sign-language resources, including low-resource settings.
@@ -27,8 +27,7 @@ Each batch has its own revision sequence; saved changes retain JSON snapshots in
 `<annotation-directory>/history/<batch>/00000111.json`. A revision can contain
 changes to several clips, so it is not a count of annotated videos.
 
-**Desktop preview:** native packages are being validated for Windows 10/11 x64
-and Linux. Test a synthetic assignment before using a research review package.
+**Desktop packages** are available for Windows x64 and Linux x86_64. Test a synthetic assignment before using a research review package.
 
 ## Choose your workflow
 
