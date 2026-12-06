@@ -21,7 +21,7 @@ class Stopping(RuntimeError):
 
 
 class BrowserLifetime:
-    def __init__(self, *, enabled=True, grace=15, startup=60, clock=time.monotonic):
+    def __init__(self, *, enabled=True, grace=.5, startup=60, clock=time.monotonic):
         self.enabled=enabled;self.grace=grace;self.startup=startup;self.clock=clock
         self.lock=threading.RLock();self.stop_event=threading.Event()
         self.connections={};self.busy=0;self.deadline=clock()+startup

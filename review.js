@@ -192,7 +192,7 @@ function render(){
   if(closed)return;
   const current=pair(), advanced=$('mode').value==='advanced';
   $('active-project').hidden=false;$('active-project').textContent=data.manifest.title;
-  $('home').hidden=true;$('session-controls').hidden=false;$('home-button').hidden=false;
+  $('home').hidden=true;$('session-controls').hidden=false;$('home-button').hidden=false;$('import-progress').hidden=false;
   $('workspace-export').hidden=!advanced;
   if(advanced){
     clearMedia();$('review').hidden=true;$('matching-panel').hidden=false;
@@ -322,16 +322,18 @@ function populateWelcome(){
   $('welcome-reviewer').value=data?(preferences().reviewer || home?.reviewer || ''):(home?.reviewer || '');
   $('welcome-mode').value=data?(preferences().mode || 'simple'):'simple';
   const remote=remoteSelection();
-  $('local-welcome-settings').hidden=!!remote;$('remote-resume-help').hidden=!remote;
+  $('local-welcome-settings').hidden=false;$('remote-resume-help').hidden=!remote;
   if(remote){
     $('selected-project').textContent=remote.name || remote.username+'@'+remote.host;
     $('selected-path').textContent=remote.username+'@'+remote.host+' · '+remote.endpoint;
     $('remote-saved').value=remote.id;$('remote-saved').onchange();
+    const prefs=home.remote_preferences?.[remote.id] || {};
+    $('welcome-reviewer').value=prefs.reviewer ?? home.reviewer ?? '';$('welcome-mode').value=prefs.mode || 'advanced';
     $('start').textContent='Resume remote project';
   }else $('start').textContent=data && Object.keys(data.progress.reviews).length?'Continue reviewing':'Start reviewing';
   updateWelcome();
 }
-function updateWelcome(){$('start').disabled=remoteSelection()?!!remoteTimer || remoteActive:!data || !$('welcome-reviewer').value.trim();}
+function updateWelcome(){$('start').disabled=remoteSelection()?!!remoteTimer || remoteActive || !$('welcome-reviewer').value.trim():!data || !$('welcome-reviewer').value.trim();}
 async function startProject(){
   if(remoteSelection()){await $('remote-connect').onclick();return;}
   if(!data || closed || closing || opening)return;
@@ -373,10 +375,12 @@ $('next-pending').onclick=()=>{
 };
 $('reviewer').oninput=updateReviewerControls;
 $('reviewer').onchange=async()=>{
+  if(remoteActive){if(!await leaveRemoteFrame({reviewer:$('reviewer').value.trim(),mode:$('mode').value}))tell(remoteLeaveError,true);return;}
   try{await flush();updateReviewerControls();persistPreferences();await chain;if(blocked)throw Error('Settings were not saved. Keep this page open.');if(frameActive){detachMatching();render();}}
   catch(error){tell(error.message,true);}
 };
 $('mode').onchange=async()=>{
+  if(remoteActive){if(!await leaveRemoteFrame({reviewer:$('reviewer').value.trim(),mode:$('mode').value}))tell(remoteLeaveError,true);return;}
   if(!data || closed || closing || opening)return;
   try{await flush();persistPreferences();await chain;if(blocked)throw Error('Settings were not saved. Keep this page open.');render();tell('');}
   catch(error){$('mode').value=preferences().mode;tell(error.message,true);}
@@ -393,7 +397,7 @@ $('play').onclick=async()=>{
 };
 $('pause').onclick=()=>videos().forEach(video=>video.pause());
 $('reset').onclick=()=>videos().forEach(video=>{video.pause();video.currentTime=0;});
-$('home-button').onclick=showHome;
+$('home-button').onclick=()=>remoteActive?disconnectRemote().catch(error=>tell(error.message,true)):showHome();
 $('open').onclick=()=>openProject(null);$('open-path').onclick=()=>{const path=$('project-path').value.trim();if(path)return openProject(path);tell('Enter a project folder path.',true);};
 $('workspace-export').onclick=()=>$('export').onclick();
 $('export').onclick=async()=>{
@@ -543,8 +547,9 @@ async function pollRemote(){
     if(status.phase==='connected' && !remoteActive && !remoteAttaching){
       remoteAttaching=true;
       remoteAttaching=false;if(request!==remoteGeneration)return;
-      remoteActive=true;clearMedia();detachMatching();$('home').hidden=true;$('review').hidden=true;$('session-controls').hidden=true;$('home-button').hidden=true;
-      $('remote-panel').hidden=false;$('remote-title').textContent=status.name || status.host || $('remote-host').value;$('save-status').textContent='SSH connected';
+      remoteActive=true;clearMedia();detachMatching();$('home').hidden=true;$('review').hidden=true;$('session-controls').hidden=true;$('home-button').hidden=false;
+      $('session-controls').hidden=false;$('reviewer').value=$('welcome-reviewer').value;$('mode').value=$('welcome-mode').value;$('import-progress').hidden=true;$('workspace-export').hidden=true;
+      $('remote-workspace-message').textContent='';$('remote-panel').hidden=false;$('remote-title').textContent=status.name || status.host || $('remote-host').value;$('save-status').textContent='SSH connected';
       remoteSessionId=status.session_id;
       $('remote-frame').src='/remote-workspace/'+encodeURIComponent(remoteSessionId)+'/?session='+encodeURIComponent(remoteSessionId)+'&profile='+encodeURIComponent(status.profile_id);$('active-project').textContent=$('remote-title').textContent;$('active-project').hidden=false;
     }
@@ -561,11 +566,13 @@ $('remote-connect').onclick=async()=>{
     await flush();
     const profile={id:remoteProfileId || 'connection-'+Date.now().toString(36),name:$('remote-name').value.trim(),host:$('remote-host').value.trim(),username:$('remote-user').value.trim(),endpoint:$('remote-endpoint').value.trim(),key_path:$('remote-key').value.trim(),transport:$('remote-transport').value};
     $('remote-connect').disabled=true;$('remote-message').textContent='Opening SSH console. Complete prompts there…';
+    const name=$('welcome-reviewer').value.trim();if(!name)throw Error('Enter your annotator name on the welcome screen first.');
+    await api('/api/connection',profile);await api('/api/remote/preferences',{id:profile.id,preferences:{reviewer:name,mode:$('welcome-mode').value}});
     await api('/api/remote/connect',profile);await api('/api/remote/select',{id:profile.id});remoteProfileId=profile.id;home=await api('/api/home');renderRemoteProfiles();$('remote-saved').value=profile.id;$('remote-cancel').hidden=false;
     remoteTimer=setInterval(()=>pollRemote(),1000);await pollRemote();
   }catch(error){$('remote-connect').disabled=false;$('remote-message').textContent=error.message;}
 };
-async function leaveRemoteFrame(){
+async function leaveRemoteFrame(settings=null){
   if(!remoteActive)return true;
   remoteLeaveError='';
   // The local view flushes through its pinned data session before disconnect.
@@ -574,10 +581,11 @@ async function leaveRemoteFrame(){
     const done=value=>{clearTimeout(timer);window.removeEventListener('message',received);resolve(value);};
     const received=event=>{
       if(event.origin!==location.origin || event.source!==frame.contentWindow || event.data?.type!=='signcorra:remote-flushed' || event.data.session!==remoteSessionId || event.data.request!==request)return;
-      if(event.data.error){remoteLeaveError='Cannot disconnect: '+event.data.error+' Workspace remains open; preserve a batch backup if needed.';done(false);}else done(true);
+      if(event.data.mode)$('mode').value=event.data.mode;if(typeof event.data.reviewer==='string')$('reviewer').value=event.data.reviewer;
+      if(event.data.error){remoteLeaveError='Cannot disconnect: '+event.data.error+' Workspace remains open; preserve a batch backup if needed.';done(false);}else{if(event.data.mode)$('mode').value=event.data.mode;if(typeof event.data.reviewer==='string')$('reviewer').value=event.data.reviewer;done(true);}
     };
     window.addEventListener('message',received);timer=setTimeout(()=>done(false),15000);
-    frame.contentWindow.postMessage({type:'signcorra:remote-flush',session:remoteSessionId,request},location.origin);
+    frame.contentWindow.postMessage({type:settings?'signcorra:remote-settings':'signcorra:remote-flush',session:remoteSessionId,request,...(settings || {})},location.origin);
   });
 }
 
@@ -589,11 +597,13 @@ async function disconnectRemote(){
   $('remote-connect').disabled=false;$('remote-cancel').hidden=true;await showHome();
 }
 $('remote-cancel').onclick=()=>disconnectRemote().catch(error=>tell(error.message,true));
-$('remote-disconnect').onclick=()=>disconnectRemote().catch(error=>tell(error.message,true));
+
 
 // An SSH-ready endpoint is not yet a successfully opened catalog. Timestamp the
 // personal remote entry only after the locally served view finishes loading it.
 window.addEventListener('message',event=>{
-  if(!remoteActive || event.origin!==location.origin || event.source!==$('remote-frame').contentWindow || event.data?.type!=='signcorra:remote-ready' || event.data.session!==remoteSessionId)return;
+  if(!remoteActive || event.origin!==location.origin || event.source!==$('remote-frame').contentWindow || !['signcorra:remote-ready','signcorra:remote-status'].includes(event.data?.type) || event.data.session!==remoteSessionId)return;
+  if(event.data.type==='signcorra:remote-status'){$('save-status').textContent=event.data.text;return;}
+  $('reviewer').value=event.data.reviewer || '';$('mode').value=event.data.mode || 'advanced';
   api('/api/remote/opened',{id:remoteProfileId}).catch(error=>{$('remote-workspace-message').textContent='Workspace loaded, but its last-opened date could not be saved: '+error.message;});
 });

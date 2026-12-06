@@ -100,9 +100,10 @@ pending browser edits, then stop the old job at an agreed time,
 then start the new bundle with the **same private config/catalog/annotation/cache
 paths** and `--data-only`. Do not copy fresh annotations over existing ones. The
 service keeps the original schema, history, reviewer attribution and conflict
-protocol. The full remote matching workspace is available through the desktop. Simple mode
-for a general remote catalog is a separate step; prepared local expert assignments
-already support Simple/Advanced. Desktop updates need not restart this service when the data protocol is
+protocol. The desktop offers Simple/Advanced for remote and local projects. Per-reference
+comments need the current service capability `pair-comments-v1`; older services
+keep decisions/source comments but display an explicit comparison-comment upgrade
+message. The new bundle includes that capability without rewriting existing data. Desktop updates need not restart this service when the data protocol is
 compatible. Upgrading persistence code still needs its own tested rollout.
 
 ## Where work lives

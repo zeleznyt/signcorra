@@ -101,6 +101,22 @@ class RemoteDataTests(unittest.TestCase):
         self.assertEqual(self.request('/remote-client/session-one/preferences',{'reviewer':'Own name'})[0],200)
         self.assertEqual(json.loads(self.request('/remote-client/session-one/preferences')[2])['reviewer'],'Own name')
 
+    def test_comment_only_updates_persist_and_conflict_with_stale_edits(self):
+        import copy
+        request=self.fixture.request();request['states']['example']['pair_comments']={'1':'Original comment'}
+        self.fixture.app.save('0001',request)
+        changed=copy.deepcopy(request);changed.update(revision=1,merge=True,base_revisions={'example':1})
+        changed['states']['example']['pair_comments']['1']='Updated comment'
+        self.fixture.app.save('0001',changed)
+        self.assertEqual(self.fixture.app.payload('0001')['states']['example']['pair_comments']['1'],'Updated comment')
+        stale=copy.deepcopy(request);stale.update(revision=1,merge=True,base_revisions={'example':1})
+        stale['states']['example']['notes']='Concurrent notes'
+        result=self.fixture.app.save('0001',stale)
+        self.assertEqual(result['conflicts'],['example'])
+        self.assertEqual(result['states']['example']['pair_comments']['1'],'Updated comment')
+        invalid=copy.deepcopy(request);invalid['states']['example']['pair_comments']={'0':'Wrong reference'}
+        with self.assertRaises(ValueError):self.fixture.app.save('0001',invalid)
+
     def test_service_bundle_is_reproducible_source_only_and_imports(self):
         raw=bundle(HERE);self.assertEqual(raw,bundle(HERE))
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:

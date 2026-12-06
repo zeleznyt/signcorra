@@ -49,9 +49,11 @@ def main():
                     page.locator('#connection-settings').evaluate('(e)=>e.open=true')
                     for field,value in [('host','frontend.invalid'),('user','reviewer'),('endpoint','/shared/bridge/connection.json')]:page.locator('#remote-'+field).fill(value)
                     page.locator('#remote-transport').select_option(transport)
+                    page.locator('#welcome-reviewer').fill('Transport reviewer')
+                    page.locator('#welcome-mode').select_option('advanced')
                     page.locator('#remote-connect').click()
                     expect(page.frame_locator('#remote-frame').locator('#groups video')).to_have_count(6)
-                    page.locator('#remote-disconnect').click()
+                    page.locator('#home-button').click()
                     expect(page.locator('#home')).to_be_visible()
                     row[transport]='pass'
                 expect(page.locator('#recent .current')).to_contain_text('Remote ·')
@@ -64,9 +66,13 @@ def main():
                 page.reload()
                 expect(page.locator('#start')).to_have_text('Resume remote project')
                 expect(page.locator('#recent .current')).to_contain_text('Remote ·')
+                page.locator('#welcome-reviewer').fill('Resumed annotator')
+                page.locator('#welcome-mode').select_option('simple')
                 page.locator('#start').click()
-                expect(page.frame_locator('#remote-frame').locator('#groups video')).to_have_count(6)
-                page.locator('#remote-disconnect').click()
+                expect(page.frame_locator('#remote-frame').locator('#groups video')).to_have_count(1)
+                expect(page.locator('#reviewer')).to_have_value('Resumed annotator')
+                expect(page.locator('#mode')).to_have_value('simple')
+                page.locator('#home-button').click()
                 expect(page.locator('#home')).to_be_visible()
                 row['welcome_remote_resume']='pass'
                 row['status']='pass' 

@@ -196,6 +196,8 @@ def decisions(catalog, batch, states, reviewer):
         notes = state.get('notes', '')
         if not isinstance(notes, str) or len(notes) > 10000:
             raise ValueError('Invalid notes')
+        comments=state.get('pair_comments',{})
+        if not isinstance(comments,dict) or any(not isinstance(key,str) or not key.isdigit() or not 1<=int(key)<=len(refs) or not isinstance(text,str) or len(text)>10000 for key,text in comments.items()):raise ValueError('Invalid per-reference comments')
         expert_reviews = state.get('expert_reviews', [])
         if not isinstance(expert_reviews, list) or len(expert_reviews) > 10000:
             raise ValueError('Invalid expert review evidence')
@@ -639,7 +641,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == '/api/recovery/pending':
                 return self.json_response(self.server.app.recovery_list())
             if path == '/api/catalog':
-                return self.json_response(dict(app.catalog, app_version=(HERE / 'VERSION').read_text().strip(), catalog_sha256=app.catalog_hash, capabilities=['clip-merge-v1', 'backup-restore-v1']))
+                return self.json_response(dict(app.catalog, app_version=(HERE / 'VERSION').read_text().strip(), catalog_sha256=app.catalog_hash, capabilities=['clip-merge-v1', 'backup-restore-v1','pair-comments-v1']))
             if path.startswith('/api/state/'):
                 batch = path[len('/api/state/'):]
                 if batch not in app.catalog['batches']:

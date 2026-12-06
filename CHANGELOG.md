@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0-beta.11 — remote mode parity and quick shutdown
+
+- Show annotator and Simple/Advanced selection for remote projects, both at welcome
+  and in the shared header; preserve name, mode, comparison and playback settings.
+- Share compact Advanced layout with local projects. Remote Simple presents one
+  comparison with YES/NO, source context and comments; retain original references.
+- Use Projects to save, disconnect a remote tunnel and return to project selection.
+- Support per-reference comments in data-service validation, history and merging;
+  explicitly gate editing on older services without that capability.
+- Reduce last-tab shutdown grace to 0.5 seconds; finish active writes without
+  adding polling during annotation.
+
+
 ## 0.3.0-beta.10 — local interface, remote data
 
 - Serve remote matching UI from the desktop and stream only pinned JSON/video

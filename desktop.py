@@ -278,7 +278,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_response(200);self.send_header('Content-Type','application/zip');self.send_header('Content-Disposition','attachment; filename="SignCorra-remote-service.zip"');self.send_header('Content-Length',str(len(raw)));self.end_headers();self.wfile.write(raw);return
             if path.startswith('/remote-workspace/'):
                 session=path.split('/')[2];w.remote.target(session)
-                raw=(HERE/'viewer.html').read_text(encoding='utf-8').replace('<script src="/viewer.js">','<script src="/remote-view.js"></script><script src="/viewer.js">').encode('utf-8')
+                raw=(HERE/'viewer.html').read_text(encoding='utf-8').replace('<script src="/viewer.js">','<script src="/matching-layout.js"></script><script src="/remote-view.js"></script><script src="/viewer.js">').encode('utf-8')
                 self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(raw)));self.end_headers();self.wfile.write(raw);return
             if path=='/remote-setup-guide':return self.file(HERE/'docs/REMOTE_SETUP.md','text/plain; charset=utf-8')
             if path=='/remote-setup':return self.file(HERE/'remote-setup.html','text/html; charset=utf-8')
@@ -305,9 +305,9 @@ class Handler(BaseHTTPRequestHandler):
                 finally:self.server.lifetime.detach(key)
                 return
             if path=='/matching/':
-                raw=(HERE/'viewer.html').read_text(encoding='utf-8').replace('<script src="/viewer.js">','<script src="/session.js"></script><script src="/workspace-bridge.js"></script><script src="/viewer.js">').encode('utf-8')
+                raw=(HERE/'viewer.html').read_text(encoding='utf-8').replace('<script src="/viewer.js">','<script src="/session.js"></script><script src="/matching-layout.js"></script><script src="/workspace-bridge.js"></script><script src="/viewer.js">').encode('utf-8')
                 self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(raw)));self.end_headers();self.wfile.write(raw);return
-            if path in ('/viewer.js','/workspace-bridge.js'):
+            if path in ('/viewer.js','/workspace-bridge.js','/matching-layout.js'):
                 return self.file(HERE/path[1:],'text/javascript; charset=utf-8')
             if path.startswith('/matching-api/'):
                 _,_,identity,*parts=path.split('/')
@@ -327,7 +327,7 @@ class Handler(BaseHTTPRequestHandler):
                 projects=list(w.client.data['recent']);known={p['path'] for p in projects}
                 if w.project and str(w.project.path) not in known:projects.append({'path':str(w.project.path),'title':w.project.manifest['title']});known.add(str(w.project.path))
                 projects.extend(p for p in bundled_projects(w.base_dir) if p['path'] not in known)
-                return self.json(dict(w.client.data,version=(HERE/'VERSION').read_text().strip(),projects=projects,
+                return self.json(dict(w.client.data,version=(HERE/'VERSION').read_text().strip(),projects=projects,remote_preferences={profile['id']:w.remote_client.preferences(profile['id']) for profile in w.client.data['connections']},
                                      native_dialogs=w.dialogs is not None,project_area=str(w.base_dir/'projects')))
             if path=='/api/project':
                 project=w.require_project()
@@ -431,6 +431,10 @@ class Handler(BaseHTTPRequestHandler):
                 with w.lock:
                     w.client.connection(value)
                     return self.json(w.remote.start(value))
+            if path=='/api/remote/preferences':
+                identity=value.get('id')
+                if not any(profile['id']==identity for profile in w.client.data['connections']):raise ValueError('Saved remote project not found')
+                return self.json(w.remote_client.preferences(identity,value.get('preferences')))
             if path=='/api/remote/select':
                 with w.lock:
                     w.client.select_remote(value.get('id'))
@@ -482,7 +486,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json({'error':str(error)},409 if 'Another tab' in str(error) else 400)
 
 
-def create_service(workspace, port=0, *, auto_close=False, grace=15, startup=60):
+def create_service(workspace, port=0, *, auto_close=False, grace=.5, startup=60):
     service=DesktopHTTPServer(('127.0.0.1',port),Handler)
     service.lifetime=BrowserLifetime(enabled=auto_close,grace=grace,startup=startup)
     service.workspace=workspace
@@ -547,7 +551,7 @@ def main():
     parser.add_argument('--no-browser',action='store_true')
     parser.add_argument('--headless',action='store_true')
     parser.add_argument('--keep-alive',action='store_true',help='Keep an unattended/API workspace alive without browser tabs')
-    parser.add_argument('--idle-timeout',type=float,default=15,help='Grace seconds after the last tab closes')
+    parser.add_argument('--idle-timeout',type=float,default=.5,help='Grace seconds after the last tab closes')
     parser.add_argument('--startup-timeout',type=float,default=60,help='Seconds allowed for the first browser connection')
     args=parser.parse_args()
     executable=Path(sys.executable).parent if getattr(sys,'frozen',False) else HERE

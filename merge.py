@@ -27,6 +27,8 @@ def canonical(state):
     reviewed = state.get('reviewed', False)
     result = {'matches': matches, 'partial': partial, 'rejected': rejected,
               'flags': sorted(set(state.get('flags', []))), 'notes': state.get('notes', ''), 'reviewed': reviewed}
+    comments={str(k):v for k,v in state.get('pair_comments',{}).items() if v}
+    if comments:result['pair_comments']=comments
     if state.get('expert_reviews'):
         result['expert_reviews'] = state['expert_reviews']
     if matches:

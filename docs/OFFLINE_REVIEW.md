@@ -151,8 +151,9 @@ keep its files together, and avoid using simultaneous copies of the same assignm
 On Windows, extract the Windows package onto a writable Windows drive and open
 SignCorra.exe from File Explorer. Running it against files inside WSL is not
 the tested Windows workflow; a filesystem locking failure need not mean another
-instance is actually running. Closing the last app tab stops the local service after a **15-second grace**.
-Refresh or reopen during that grace to continue without a restart; after it,
+instance is actually running. Closing the last app tab stops the local service after a **0.5-second grace**.
+This short grace does not increase polling or slow annotation. A refresh may
+reconnect within it, but a slower refresh/reopen requires the launcher; after it,
 double-click the executable again. Other open app tabs keep the service alive.
 Save & exit flushes changes and closes this tab immediately; it leaves other tabs
 running. The shared remote server is unaffected by local desktop tab closure.
@@ -215,7 +216,7 @@ annotation or a final expert assignment.
 
 Each root browser tab holds an authenticated connection. Background tabs remain
 open without relying on throttled browser timers. After the last connection
-closes, the launcher waits 15 seconds and finishes active saves before releasing
+closes, the launcher waits about half a second and finishes active saves before releasing
 its project lock. Immediate relaunch reuses the service; a relaunch during final
 shutdown waits for the old lock before starting. The preferred local port is
 remembered. With no browser connection after launch, startup expires after 60
@@ -385,10 +386,10 @@ verified ready connection records an opening. The last selection survives relaun
 and does not automatically authenticate. Current remote entries represent one
 deployment/connection each, not projects discovered by browsing a cluster. The
 remote matching interface runs locally; reviewer, source/batch position and
-playback settings are private desktop preferences per connection. Remote matching
-currently uses the full matching workspace. Prepared local expert assignments
-continue to offer Simple/Advanced; this is not yet a Simple projection of an
-arbitrary remote catalog.
+playback settings are private desktop preferences per connection. Remote projects offer Simple/Advanced and annotator selection on the welcome
+screen and in the header, just like local projects. Projects saves and disconnects
+the current tunnel before returning to the welcome screen. Both presentations
+use the same exact-numbered clip decisions; switching mode does not infer answers.
 
 
 ## Local interface with remote storage
@@ -409,3 +410,18 @@ personal preferences and redundant sequence-guarded pending copies live in the
 local private app state. Recover drafts uses explicit preview/resolution; these
 local copies are never accepted automatically. Save/Disconnect flushes the view
 before stopping the tunnel; a failed save keeps the workspace available.
+
+
+Remote Simple shows one source/reference comparison, YES/NO, source-comment context
+and a comparison-comment field. Previous/Next and arrow shortcuts preserve the
+original reference numbers and sample scope. Partial matches remain visibly partial
+until explicitly changed. Advanced uses the same compact layout as local projects,
+including Match/Partial match/No and source comments/issues. Name, mode, comparison
+position, speed and panel expansion are personal settings per saved connection.
+
+Per-reference comments require the service capability `pair-comments-v1`. The
+current service bundle supports it and preserves comments in whole-clip merge,
+revision history and conflict resolution. Older services can still save decisions
+and source notes; comparison comments are disabled with an upgrade explanation,
+never silently discarded. A service upgrade keeps the same private data paths and
+requires a coordinated saved-work restart; desktop mode switching itself does not.

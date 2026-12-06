@@ -37,7 +37,7 @@ def main():
              '--workpath',str(output/'build'),'--specpath',str(output/'spec'),
              '--hidden-import','tkinter.filedialog','--hidden-import','tkinter.messagebox']
     if os.name=='nt':command+=['--windowed','--icon',str(ROOT/'docs/linked_teal_video_frames.png')]
-    for filename in ['review.html','remote-closed.html','remote-setup.html','remote-view.js','review.js','viewer.html','viewer.js','workspace-bridge.js','session.js','VERSION']:
+    for filename in ['review.html','remote-closed.html','remote-setup.html','remote-view.js','matching-layout.js','review.js','viewer.html','viewer.js','workspace-bridge.js','session.js','VERSION']:
         command+=['--add-data',str(ROOT/filename)+':.']
     command+=['--add-data',str(service_zip)+':.','--add-data',str(ROOT/'docs/REMOTE_SETUP.md')+':docs']
     command+=['--add-data',str(ROOT/'docs/linked_teal_video_frames.png')+':docs',str(ROOT/'desktop.py')]

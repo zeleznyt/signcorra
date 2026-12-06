@@ -29,7 +29,7 @@ def main():
         payload={'batch':'0001','revision':1,'catalog_sha256':'a'*64,'states':{'source01::x':{'reviewed':True,'matches':{},'partial_matches':'1','flags':[]}}}
         manifest=build_review(catalog,[payload],lambda kind,cid:media,root/'review')
         state=root/'client';runtime=state/'runtime.json'
-        command=launcher+['--project',str(root/'review/project/project.json'),'--state-dir',str(state),'--headless','--no-browser','--idle-timeout','1','--startup-timeout','5']
+        command=launcher+['--project',str(root/'review/project/project.json'),'--state-dir',str(state),'--headless','--no-browser','--idle-timeout','0.5','--startup-timeout','5']
         processes=[]
         with (root/'runtime.log').open('w') as log:
             def launch():

@@ -37,6 +37,13 @@ class LifetimeTests(unittest.TestCase):
         with self.assertRaises(Stopping):
             with self.life.activity():pass
 
+    def test_default_shutdown_grace_is_subsecond_and_drains_active_writes(self):
+        clock=[0];life=BrowserLifetime(clock=lambda:clock[0])
+        self.assertEqual(life.grace,.5)
+        lease=life.attach('tab','lease');life.detach(lease);clock[0]=.6
+        with life.activity():self.assertFalse(life.expired())
+        self.assertTrue(life.expired())
+
     def test_explicit_close_does_not_stop_another_tab(self):
         self.life.attach('one','a');self.life.attach('two','b')
         self.assertTrue(self.life.close_tab('one'))

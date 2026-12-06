@@ -25,10 +25,14 @@ class RemoteClient:
         with self.lock:
             old=json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
             if value is not None:
-                allowed={'reviewer','batch','source','speed','loop'}
+                allowed={'reviewer','batch','source','speed','loop','mode','reference','tools_open','batch_progress_open'}
                 if not isinstance(value,dict) or set(value)-allowed:raise ValueError('Invalid remote preferences')
                 for key in ('reviewer','batch','source'):
                     if key in value and (not isinstance(value[key],str) or len(value[key])>1000):raise ValueError('Invalid remote preference')
+                if 'mode' in value and value['mode'] not in ('simple','advanced'):raise ValueError('Invalid review mode')
+                if 'reference' in value and (not isinstance(value['reference'],str) or len(value['reference'])>1000):raise ValueError('Invalid reference position')
+                for key in ('tools_open','batch_progress_open'):
+                    if key in value and type(value[key]) is not bool:raise ValueError('Invalid panel preference')
                 if 'speed' in value and (type(value['speed']) not in (int,float) or value['speed'] not in (.25,.5,.75,1,1.25,1.5,2)):raise ValueError('Invalid playback speed')
                 if 'loop' in value and type(value['loop']) is not bool:raise ValueError('Invalid loop preference')
                 old.update(value);atomic(path,old)
