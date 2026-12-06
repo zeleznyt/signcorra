@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- Add **Reject all shown signers** to each reference group in Advanced review.
+
 ## 0.3.0 — stable desktop release
 
 - Keep the remote batch selector neutral so it does not tint other batches.

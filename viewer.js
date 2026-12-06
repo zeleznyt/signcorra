@@ -411,14 +411,20 @@ function setSelection(values) {
   $('equivalent-0').value=state().matches['0'];syncSelectionFlags();changed();highlights();
 }
 function desktopChoice(number,decision) {
+  desktopChoices([number],decision);
+}
+function desktopChoices(numbers,decision) {
   window.SIGNCORRA_TRANSPORT?.prepareEdit();
   ensureWholeItemSelection();
   const full=new Set(selectionNumbers(state(),referenceChoices(catalog,item()).length));
   const pending=new Set(parseNumbers(state().partial_matches || '',referenceChoices(catalog,item()).length));
   const rejected=new Set(state().rejected_numbers || []);
-  full.delete(number);pending.delete(number);rejected.delete(number);
-  if(decision==='yes')full.add(number);else if(decision==='partial')pending.add(number);else rejected.add(number);
-  state().pending_numbers=(state().pending_numbers || []).filter(n=>n!==number);
+  const selected=new Set(numbers);
+  for(const number of selected){
+    full.delete(number);pending.delete(number);rejected.delete(number);
+    if(decision==='yes')full.add(number);else if(decision==='partial')pending.add(number);else rejected.add(number);
+  }
+  state().pending_numbers=(state().pending_numbers || []).filter(n=>!selected.has(n));
   state().matches={'0':[...full].sort((a,b)=>a-b).join(', ')};
   state().partial_matches=[...pending].sort((a,b)=>a-b).join(', ');
   state().rejected_numbers=[...rejected];
@@ -488,7 +494,14 @@ function render() {
       setSelection(values);
     }catch(error){tell(error.message,true);}}
     select.onclick=()=>groupSelection(true);clear.onclick=()=>groupSelection(false);
-    if(catalog.review_mode!=='expert')heading.append(select,clear);group.append(heading,grid);
+    if(catalog.review_mode!=='expert'){
+      const reject=document.createElement('button');
+      reject.textContent='Reject all shown signers';
+      reject.disabled=!members.length;
+      reject.onclick=()=>{try{desktopChoices(members.map(ref=>ref.number),'no');}catch(error){tell(error.message,true);}};
+      heading.append(select,reject,clear);
+    }
+    group.append(heading,grid);
     members.forEach(ref=>{
       const index=0;
       const card=document.createElement('article'), title=document.createElement('strong'), file=document.createElement('small'), button=document.createElement('button');
