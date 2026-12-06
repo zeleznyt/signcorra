@@ -22,7 +22,9 @@ def describe(config_path,direct=False):
         endpoint=(path.parent/config['remote']['bridge_dir']/'connection.json').resolve()
         print('Remote connection file path: '+str(endpoint),flush=True)
         print('Relative to configuration directory: '+os.path.relpath(endpoint,path.parent),flush=True)
-        print('Relative to WORKDIR/current directory: '+os.path.relpath(endpoint,Path.cwd()),flush=True)
+        try:relative=os.path.relpath(endpoint,Path.cwd())
+        except ValueError:relative=str(endpoint)+' (different drive; use absolute path)'
+        print('Relative to WORKDIR/current directory: '+relative,flush=True)
         print('Connect after the service is ready. This file is generated, not a local Windows file.',flush=True)
     return path
 

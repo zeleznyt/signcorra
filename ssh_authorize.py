@@ -5,13 +5,15 @@ identity checks, existing OS permissions and an exclusive file lock. A collabora
 may submit to a shared public allowlist but cannot edit another service owner's
 0700 runtime directory. Activation is reported separately from submission.
 """
-import inspect
 import json
 import shlex
 import subprocess
 import time
 
 
+# Keep the remote program as text: inspect.getsource is unavailable in frozen
+# executables. The identical helper is exercised locally in temporary fixtures.
+REMOTE_HELPER = r'''
 def remote_enroll(request):
     import base64,fcntl,json,os,pwd,stat,tempfile
     from pathlib import Path
@@ -51,6 +53,11 @@ def remote_enroll(request):
             append(runtime,prefix+public);active=True
     return {'active':active,'message':'Public key authorized for the running project. Test the connection.' if active else 'Public key submitted to the shared allowlist. The service owner must activate it or restart the service; it is not usable yet.'}
 
+'''
+_remote_namespace={}
+exec(REMOTE_HELPER,_remote_namespace)
+remote_enroll=_remote_namespace['remote_enroll']
+
 
 def authorize(profile,lease):
     from remote_worker import start_ssh,diagnostics,identity_options
@@ -58,7 +65,7 @@ def authorize(profile,lease):
     public=public_info(profile['public_key'])['public_key']
     # Only public enrollment data travels on stdin. The command itself is fixed,
     # shell-quoted Python source, not a composition of user paths/key text.
-    source=inspect.getsource(remote_enroll)+'\nimport sys,json\nprint(json.dumps(remote_enroll(json.load(sys.stdin))))'
+    source=REMOTE_HELPER+'\nimport sys,json\nprint(json.dumps(remote_enroll(json.load(sys.stdin))))'
     command=['ssh']+identity_options(profile)+['-p',str(profile.get('ssh_port','22')),profile['username']+'@'+profile['host'],'python3 -c '+shlex.quote(source)]
     process=start_ssh(command,capture_stdout=True)
     try:
