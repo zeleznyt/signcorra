@@ -415,6 +415,7 @@ def main():
                 remote_frame.locator('#recover-drafts').click()
                 remote_frame.get_by_role('button',name=re.compile('Restore browser draft')).first.click()
                 expect(remote_frame.locator('#recovery-title')).to_contain_text('Preview backup')
+                expect(remote_frame.locator('#recovery-body')).to_contain_text('Per-reference remote comment')
                 remote_frame.locator('#apply-recovery').click()
                 try:expect(remote_frame.locator('#recovery-title')).to_have_text('Recovery applied')
                 except Exception:

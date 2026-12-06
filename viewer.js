@@ -627,7 +627,7 @@ function stateDescription(value,item) {
   const refs=referenceChoices(catalog,item),byNumber=new Map(refs.map(ref=>[ref.number,ref]));
   function names(numbers){return numbers.map(n=>{const ref=byNumber.get(n);return '#'+n+(ref?' '+groupTitle(ref.label)+' / '+ref.speaker:'');}).join('\n') || 'None';}
   return 'Match:\n'+names(selectionNumbers(value || {},refs.length))+'\n\nPartial match:\n'+names(parseNumbers(value?.partial_matches || '',refs.length))+
-    '\n\nFlags: '+((value?.flags || []).join(', ') || 'None')+'\nNotes: '+(value?.notes || '')+
+    '\n\nFlags: '+((value?.flags || []).join(', ') || 'None')+'\nNotes: '+(value?.notes || '')+'\nReference comments:\n'+(Object.entries(value?.pair_comments || {}).filter(([,text])=>text).map(([number,text])=>'#'+number+' · '+(byNumber.get(Number(number))?.clip_id || 'original reference')+': '+text).join('\n') || 'None')+
     '\n'+(value?.reviewed?'Reviewed by '+(value.reviewed_by || 'recorded reviewer'):'Draft / not reviewed'+(value?.edited_by?' · edited by '+value.edited_by:''));
 }
 function manualControls(container,row,item,resolution) {
@@ -659,7 +659,12 @@ function manualControls(container,row,item,resolution) {
       synchronizeSelectionFlags(value,refs,sampledReferences(refs));
       flagInputs.forEach(({input,key})=>input.checked=value.flags.includes(key));rememberResolution();
     };
-    field.append(select);tr.append(name,field);table.append(tr);
+    field.append(select);
+    if(catalog.capabilities?.includes('pair-comments-v1')){
+      const comment=document.createElement('textarea');comment.value=value.pair_comments?.[ref.number] || '';comment.maxLength=10000;comment.setAttribute('aria-label','Resolved comment for reference '+ref.number);
+      comment.oninput=()=>{value.pair_comments ||= {};value.pair_comments[String(ref.number)]=comment.value;rememberResolution();};field.append(comment);
+    }
+    tr.append(name,field);table.append(tr);
   });
   const notes=document.createElement('textarea');notes.value=value.notes || '';notes.setAttribute('aria-label','Manually resolved notes');
   notes.oninput=()=>{value.notes=notes.value;rememberResolution();};
