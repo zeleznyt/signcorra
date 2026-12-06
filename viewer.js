@@ -263,6 +263,7 @@ async function save() {
   try{await saving;}finally{saving=null;}
 }
 function changed(invalidate=true) {
+  if(window.SIGNCORRA_TRANSPORT)reviewer=window.SIGNCORRA_TRANSPORT.activeReviewer();
   const id=item().clip_id;
   if(invalidate){state().reviewed=false;state().reviewed_at=null;state().reference_scope=catalog.sampling==='all'?'all_recordings':'one_per_signer_v1';}
   if(dirtyClips[id]===undefined)clipBases[id]=revision;

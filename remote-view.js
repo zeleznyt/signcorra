@@ -19,6 +19,7 @@ window.SIGNCORRA_TRANSPORT={
     remoteCheckpointChain=remoteCheckpointChain.catch(()=>{}).then(()=>this.client('/checkpoint',body));
     remoteCheckpointChain.catch(()=>tell('Local draft copy could not be saved. Keep this tab open and download a batch backup.',true));
   },
+  activeReviewer(){try{return parent.document.getElementById('reviewer')?.value ?? reviewer;}catch(_){return reviewer;}},
   status(kind,text){parent.postMessage({type:'signcorra:remote-status',session:this.id,kind,text},location.origin);},
   remember(){
     if(!catalog || !batch || !items?.length)return;
@@ -43,6 +44,11 @@ window.SIGNCORRA_TRANSPORT={
   },
   ready(){
     this.install();this.remember();
+    const requireName=event=>{
+      const target=event.target?.closest?.('textarea,[data-match],[data-partial],[data-no],#mark,#outcomes,#flags,.group h3 button');
+      if(target && !this.activeReviewer().trim()){event.preventDefault();event.stopImmediatePropagation();tell('Enter your annotator name in the header first.',true);}
+    };
+    document.addEventListener('click',requireName,true);document.addEventListener('beforeinput',requireName,true);
     $('reviewer').addEventListener('input',()=>this.remember());
     for(const id of ['reviewer','speed','loop'])$(id).addEventListener('change',()=>this.remember());
     const style=document.createElement('style');style.textContent='.brand{display:none!important}';document.head.append(style);
@@ -102,7 +108,7 @@ Object.assign(window.SIGNCORRA_TRANSPORT,{
   },
   choose(decision){
     const ref=this.currentReference();if(!ref)return;
-    if(!reviewer.trim()){tell('Enter your annotator name in the header first.',true);return;}
+    reviewer=this.activeReviewer();if(!reviewer.trim()){tell('Enter your annotator name in the header first.',true);return;}
     desktopChoice(ref.number,decision);this.layout();
   },
   afterChoice(){
