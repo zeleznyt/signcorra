@@ -390,7 +390,7 @@ def main():
                 page.locator('#remote-endpoint').fill('/shared/bridge/connection.json')
                 page.locator('#remote-save').click()
                 expect(page.locator('#connection-settings')).not_to_be_visible()
-                expect(page.locator('#remote-connection-name')).to_have_text('Synthetic remote')
+                expect(page.locator('#remote-home-connect')).to_have_text('Connect: Synthetic remote')
                 page.route('**/api/remote/status',lambda route:route.fulfill(json={'phase':'failed','message':'Permission denied (publickey). Authentication was rejected.'}),times=1)
                 page.locator('#remote-home-connect').click()
                 expect(page.locator('#remote-action-help')).to_contain_text('Find, reuse or create an SSH key')
@@ -407,8 +407,16 @@ def main():
                 assert neutral=='rgb(255, 255, 255)',neutral
                 expect(remote_frame.locator('#playback-status')).to_contain_text('All videos ready')
                 expect(page.locator('#reviewer')).to_have_value('Remote synthetic reviewer')
+                original_preferences=workspace.remote_client.preferences
+                def slow_preferences(profile,value=None):
+                    import time
+                    if value is not None:time.sleep(2)
+                    return original_preferences(profile,value)
+                workspace.remote_client.preferences=slow_preferences
+                remote_frame.locator('#speed').select_option('0.5')
                 page.locator('#mode').select_option('simple')
-                expect(remote_frame.locator('body')).to_have_class(re.compile('remote-simple'))
+                expect(remote_frame.locator('body')).to_have_class(re.compile('remote-simple'),timeout=1000)
+                workspace.remote_client.preferences=original_preferences
                 expect(remote_frame.locator('#groups video')).to_have_count(1)
                 page.keyboard.press('ArrowRight')
                 expect(remote_frame.locator('#remote-simple-position')).to_contain_text('Comparison 2 /')

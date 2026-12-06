@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0-beta.14 — connection cues and responsive mode changes
+
+- Name the Connect button and explain the required annotator name beside it.
+- Name connection removals and show a red error summary at the top of setup.
+- Make existing-key selection explicit and explain that an SSH agent is optional.
+- Switch remote presentation modes immediately without waiting for autosave or
+  preference queues; reviewer changes and disconnect retain save guards.
+- Skip duplicate remote preference writes.
+
 ## 0.3.0-beta.13 — clearer connection setup
 
 - Save remote setup separately from connecting with annotator name and mode.

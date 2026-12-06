@@ -24,7 +24,7 @@ project selection intact. No password/passphrase is accepted or stored in a form
 **Setup remote** edits connection settings without needing an annotator name.
 Choose **Save setup** to return to welcome; its connection name appears beside
 Setup remote and Connect. Choose your annotator name and Simple/Advanced mode,
-then **Connect**. Saving/selecting a shortcut does not update its last-opened date.
+then **Connect: connection name**. A visible reminder explains when your name is missing. Saving/selecting a shortcut does not update its last-opened date.
 Remove an unwanted shortcut with **Remove saved connection** inside setup; this
 keeps shared annotations, SSH keys and local recovery copies. Disconnect an active
 session before removing its shortcut.
@@ -205,3 +205,5 @@ drafts previews them against the current remote state and asks how to resolve
 conflicts. Preserve backups before changing app folders; do not overwrite project
 metadata/progress when updating a desktop runtime. Closing the desktop stops only
 its own tunnel; the shared job and other reviewers continue.
+
+Mode-only changes update the local view immediately while autosave continues. They do not clear pending edits or accept conflicts. Reviewer changes and disconnect still flush saved work and recovery/settings first. Identical preference snapshots are not repeatedly written.

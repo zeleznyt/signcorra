@@ -322,7 +322,7 @@ function populateWelcome(){
   $('welcome-reviewer').value=data?(preferences().reviewer || home?.reviewer || ''):(home?.reviewer || '');
   $('welcome-mode').value=data?(preferences().mode || 'simple'):'simple';
   const remote=remoteSelection();
-  $('remote-home-connect').hidden=!remote;$('remote-connection-name').textContent=remote?(remote.name || remote.username+'@'+remote.host):'';
+  $('remote-home-connect').hidden=!remote;$('remote-home-connect').textContent=remote?'Connect: '+(remote.name || remote.username+'@'+remote.host):'Connect';
   $('local-welcome-settings').hidden=false;$('remote-resume-help').hidden=!remote;
   if(remote){
     $('selected-project').textContent=remote.name || remote.username+'@'+remote.host;
@@ -334,7 +334,7 @@ function populateWelcome(){
   }else $('start').textContent=data && Object.keys(data.progress.reviews).length?'Continue reviewing':'Start reviewing';
   updateWelcome();
 }
-function updateWelcome(){$('start').hidden=!!remoteSelection();$('start').disabled=remoteSelection()?!!remoteTimer || remoteActive || !$('welcome-reviewer').value.trim():!data || !$('welcome-reviewer').value.trim();$('remote-home-connect').disabled=!!remoteTimer || remoteActive || !$('welcome-reviewer').value.trim();}
+function updateWelcome(){$('remote-name-required').hidden=!remoteSelection() || !!$('welcome-reviewer').value.trim();$('start').hidden=!!remoteSelection();$('start').disabled=remoteSelection()?!!remoteTimer || remoteActive || !$('welcome-reviewer').value.trim():!data || !$('welcome-reviewer').value.trim();$('remote-home-connect').disabled=!!remoteTimer || remoteActive || !$('welcome-reviewer').value.trim();}
 async function startProject(){
   if(remoteSelection()){await $('remote-connect').onclick();return;}
   if(!data || closed || closing || opening)return;
@@ -540,7 +540,9 @@ $('remote-save').onclick=()=>saveRemoteSetup().catch(error=>{$('remote-message')
 $('remote-home-connect').onclick=()=>startProject();
 $('remote-remove').onclick=async()=>{
   const id=$('remote-saved').value;if(!id || remoteActive || remoteTimer)return;
-  if(!confirm('Remove this saved connection shortcut? Annotations, SSH keys and recovery copies are retained.'))return;
+  const selected=(home.connections || []).find(profile=>profile.id===id);
+  const name=selected?.name || selected?.username+'@'+selected?.host || id;
+  if(!confirm('Remove saved connection “'+name+'”? Annotations, SSH keys and recovery copies are retained.'))return;
   try{await api('/api/connection/remove',{id});remoteProfileId='';$('remote-saved').value='';home=await api('/api/home');paintRecentProjects();populateWelcome();$('remote-saved').onchange();tell('Saved connection removed. Shared annotations and keys were kept.');}catch(error){$('remote-message').textContent=error.message;}
 };
 function renderRemoteProfiles(){
@@ -588,7 +590,7 @@ $('remote-connect').onclick=async()=>{
     await api('/api/connection',profile);await api('/api/remote/preferences',{id:profile.id,preferences:{reviewer:name,mode:$('welcome-mode').value}});
     await api('/api/remote/connect',profile);await api('/api/remote/select',{id:profile.id});remoteProfileId=profile.id;home=await api('/api/home');renderRemoteProfiles();$('remote-saved').value=profile.id;$('remote-cancel').hidden=false;
     remoteTimer=setInterval(()=>pollRemote(),1000);updateWelcome();await pollRemote();
-  }catch(error){$('remote-connect').disabled=false;$('remote-cancel').hidden=true;$('remote-message').textContent=error.message;$('remote-message').classList.toggle('error',true);tell(error.message,true);updateWelcome();}
+  }catch(error){window.guideRemoteFailure?.(error.message);$('remote-connect').disabled=false;$('remote-cancel').hidden=true;$('remote-message').textContent=error.message;$('remote-message').classList.toggle('error',true);tell(error.message,true);updateWelcome();}
 };
 async function leaveRemoteFrame(settings=null){
   if(!remoteActive)return true;

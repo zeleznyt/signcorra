@@ -17,11 +17,11 @@
   };
   get('remote-key-help').onclick=()=>{get('ssh-key-tools').open=true;get('ssh-key-tools').scrollIntoView({block:'start'});get('ssh-inspect').focus({preventScroll:true});};
   window.guideRemoteFailure=text=>{
-    const help=get('remote-action-help');help.hidden=false;get('remote-key-help').hidden=true;
-    if(get('remote-type').value==='direct' && get('remote-auth').value==='password'){help.textContent='Password login was rejected. Check your username, complete the password prompt in the console, and confirm the server permits password login. Alternatively choose an authorized key.';}else if(/Permission denied|Authentication was rejected/i.test(text)){
-      help.textContent='SSH rejected the selected identity. Open Find, reuse or create an SSH key below: choose the correct Native/WSL environment, find and select an existing key, or create one; then authorize its public key for this project. Save setup and retry Connect from the welcome screen.';
+    const help=get('remote-action-help');help.hidden=false;help.classList.toggle('error',true);get('remote-key-help').hidden=true;
+    if(get('remote-type').value==='direct' && get('remote-auth').value==='password'){help.textContent='Connection error — see details below. Password login was rejected. Check your username, complete the password prompt in the console, and confirm the server permits password login. Alternatively choose an authorized key.';}else if(/Permission denied|Authentication was rejected/i.test(text)){
+      help.textContent='Connection error — see details below. SSH rejected the selected identity. Open Find, reuse or create an SSH key below: choose the correct Native/WSL environment, find and select an existing key, or create one; then authorize its public key for this project. Save setup and retry Connect from the welcome screen.';
       get('ssh-key-tools').open=true;get('remote-key-help').hidden=false;
-    }else help.textContent='Check the SSH error below, correct the connection settings, save setup and retry Connect from the welcome screen.';
+    }else help.textContent='Connection error — see details below. Check the SSH error below, correct the connection settings, save setup and retry Connect from the welcome screen.';
     help.scrollIntoView({block:'nearest'});
   };
   get('remote-open').onclick=()=>{setup.showModal();window.updateRemoteSetup();};
@@ -36,10 +36,10 @@
       const p=profile();const value=await api('/api/ssh/inspect',{transport:p.transport,...(p.host && p.username?{host:p.host,username:p.username}:{})});
       get('ssh-key-list').replaceChildren();get('ssh-new-path').value=value.default_path;
       for(const key of value.keys){
-        const button=document.createElement('button');button.textContent=(key.source==='agent'?'SSH agent':key.path)+' · '+key.fingerprint+(key.usable?'':' · public file only');button.disabled=!key.usable;
-        button.onclick=()=>{get('remote-key').value=key.path;get('remote-auth').value=key.source==='agent'?'auto':'key';get('ssh-public').value=key.public_key || '';get('ssh-confirm').checked=false;message('Identity selected. If it is not authorized for this server/project yet, authorize its public key below.');};get('ssh-key-list').append(button);
+        const button=document.createElement('button');button.textContent='Select key: '+(key.source==='agent'?'Key available through SSH agent':key.path)+' · '+key.fingerprint+(key.usable?'':' · public file only');button.disabled=!key.usable;button.setAttribute('aria-pressed','false');
+        button.onclick=()=>{get('ssh-key-list').querySelectorAll('button').forEach(item=>{item.setAttribute('aria-pressed',String(item===button));item.textContent=item.textContent.replace(/^Selected key: /,'Select key: ');});button.textContent=button.textContent.replace(/^Select key: /,'Selected key: ');get('ssh-inspect-message').textContent='Key selected. Save setup when ready; authorize its public key first if this project does not know it yet.';get('remote-key').value=key.path;get('remote-auth').value=key.source==='agent'?'auto':'key';get('ssh-public').value=key.public_key || '';get('ssh-confirm').checked=false;message('Identity selected. If it is not authorized for this server/project yet, authorize its public key below.');};get('ssh-key-list').append(button);
       }
-      const notice=get('ssh-inspect-message');notice.textContent=value.keys.length?'Select an existing identity below. Agent: '+value.agent+'.':'No public identities found in this environment. Browse your existing private-key file, switch to WSL if your key is there, or create a new key below and authorize it.';notice.classList.toggle('error',!value.keys.some(key=>key.usable));notice.scrollIntoView({block:'nearest'});
+      const notice=get('ssh-inspect-message');notice.textContent=value.keys.length?'Click Select key below to use one of your existing SSH keys. A background SSH agent is optional; a key file works without it.':'No public identities found in this environment. Browse your existing private-key file, switch to WSL if your key is there, or create a new key below and authorize it.';notice.classList.toggle('error',!value.keys.some(key=>key.usable));notice.scrollIntoView({block:'nearest'});
     }catch(error){get('ssh-inspect-message').textContent=error.message;get('ssh-inspect-message').classList.toggle('error',true);}
   }
   get('ssh-inspect').onclick=inspect;

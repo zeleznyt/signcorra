@@ -23,7 +23,9 @@ window.SIGNCORRA_TRANSPORT={
   status(kind,text){parent.postMessage({type:'signcorra:remote-status',session:this.id,kind,text},location.origin);},
   remember(){
     if(!catalog || !batch || !items?.length)return;
-    const value={reviewer,batch,source:item().clip_id,speed:Number($('speed').value),loop:$('loop').checked,mode:this.mode,reference:this.reference};this.lastPreferences=value;
+    const value={reviewer,batch,source:item().clip_id,speed:Number($('speed').value),loop:$('loop').checked,mode:this.mode,reference:this.reference};
+    if(JSON.stringify(value)===JSON.stringify(this.lastPreferences))return;
+    this.lastPreferences=value;
     remotePrefsChain=remotePrefsChain.catch(()=>{}).then(()=>this.client('/preferences',value));
     remotePrefsChain.catch(()=>tell('Personal remote settings could not be saved on this computer.',true));
   },
@@ -59,6 +61,13 @@ window.SIGNCORRA_TRANSPORT={
 window.addEventListener('message',async event=>{
   const transport=window.SIGNCORRA_TRANSPORT,message=event.data;
   if(event.origin!==location.origin || event.source!==parent || !['signcorra:remote-flush','signcorra:remote-settings'].includes(message?.type) || message.session!==transport.id)return;
+  // A mode-only change is presentation, not leaving the project. Keep pending
+  // autosaves/recovery intact and do not wait for network or local disk queues.
+  // Reviewer changes and actual disconnect still flush through the guarded path.
+  if(message.type==='signcorra:remote-settings' && message.reviewer===reviewer && ['simple','advanced'].includes(message.mode) && !restoreContext?.edited){
+    transport.mode=message.mode;render();document.activeElement?.blur?.();document.body.tabIndex=-1;document.body.focus();transport.remember();
+    parent.postMessage({type:'signcorra:remote-flushed',session:transport.id,request:message.request,reviewer,mode:transport.mode},location.origin);return;
+  }
   let saveError=null;
   try{clearTimeout(timer);await save();}catch(error){saveError=error;}
   try{
