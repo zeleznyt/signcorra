@@ -96,7 +96,7 @@ HTTPServer(('127.0.0.1',port),Handler).serve_forever()
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/'config.json';path.write_text(json.dumps({'port':9001,'remote':{'bridge_dir':'bridge'}}))
             with contextlib.redirect_stdout(io.StringIO()) as output:describe(path)
-            self.assertIn(str(path.parent/'bridge/connection.json'),output.getvalue());self.assertIn('WORKDIR',output.getvalue())
+            self.assertIn(str((path.parent/'bridge/connection.json').resolve()),output.getvalue());self.assertIn('WORKDIR',output.getvalue())
             with contextlib.redirect_stdout(io.StringIO()) as output:describe(path,True)
             self.assertIn('No connection file',output.getvalue())
 
@@ -111,6 +111,12 @@ HTTPServer(('127.0.0.1',port),Handler).serve_forever()
             request={'endpoint':str(endpoint),'public_key':PUBLIC}
             self.assertTrue(remote_enroll(request)['active']);self.assertTrue(remote_enroll(request)['active'])
             self.assertEqual((root/'keys').read_text().count('ssh-ed25519'),1);self.assertIn('restrict,port-forwarding,permitopen="127.0.0.1:8787"',runtime.read_text())
+            before=runtime.read_text()
+            alternate='ssh-ed25519 '+base64.b64encode(b'another-synthetic-key').decode()+' fixture'
+            with patch('pwd.getpwnam',return_value=type('User',(),{'pw_uid':os.getuid()+1})()):
+                pending=remote_enroll(dict(request,public_key=alternate))
+            self.assertFalse(pending['active']);self.assertIn('not usable yet',pending['message']);self.assertEqual(runtime.read_text(),before)
+            self.assertIn(alternate,(root/'keys').read_text())
             config.write_text(json.dumps({'remote':{'bridge_dir':'other','authorized_keys':'keys','private_dir':'private'}}))
             with self.assertRaises(ValueError):remote_enroll(request)
 

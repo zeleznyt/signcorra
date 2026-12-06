@@ -94,17 +94,24 @@ def start(config_path, data_only=False):
         # Public authorizations get a private runtime copy. Restart to add a new
         # reviewer key; do not make server host keys group-readable to enable it.
         keys = private / 'authorized_keys'
-        lines = []
-        for line in key_source.read_text().splitlines():
-            if not line.strip() or line.lstrip().startswith('#'):
-                continue
-            if not line.startswith(('ssh-ed25519 ', 'ssh-rsa ', 'ecdsa-sha2-')):
-                raise ValueError('Use plain public-key lines; bridge adds restrictions')
-            lines.append('restrict,port-forwarding,permitopen="127.0.0.1:'+str(port)+'" '+line)
-        if not lines:
-            raise ValueError('No reviewer public keys configured')
-        with os.fdopen(os.open(keys, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as out:
-            out.write('\n'.join(lines)+'\n')
+        lockpath=bridge/'key-enrollment.lock'
+        keymode=stat.S_IMODE(key_source.stat().st_mode)
+        try:
+            lockfd=os.open(lockpath,os.O_CREAT|os.O_EXCL|os.O_RDWR,keymode);os.fchmod(lockfd,keymode)
+        except FileExistsError:lockfd=os.open(lockpath,os.O_RDWR)
+        with os.fdopen(lockfd,'a') as keylock:
+            fcntl.flock(keylock,fcntl.LOCK_EX)
+            lines = []
+            for line in key_source.read_text().splitlines():
+                if not line.strip() or line.lstrip().startswith('#'):
+                    continue
+                if not line.startswith(('ssh-ed25519 ', 'ssh-rsa ', 'ecdsa-sha2-')):
+                    raise ValueError('Use plain public-key lines; bridge adds restrictions')
+                lines.append('restrict,port-forwarding,permitopen="127.0.0.1:'+str(port)+'" '+line)
+            if not lines:
+                raise ValueError('No reviewer public keys configured')
+            with os.fdopen(os.open(keys, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as out:
+                out.write('\n'.join(lines)+'\n')
         fingerprint = subprocess.check_output(['ssh-keygen', '-lf', str(host_key)+'.pub'], text=True).split()[1]
         options = {'HostKey': str(host_key), 'AuthorizedKeysFile': str(keys), 'PidFile': str(private / 'sshd.pid'),
                    'PermitRootLogin': 'no', 'PasswordAuthentication': 'no', 'KbdInteractiveAuthentication': 'no',

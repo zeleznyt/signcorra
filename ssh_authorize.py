@@ -46,7 +46,12 @@ def remote_enroll(request):
     source=(base/remote['authorized_keys']).resolve();owner=metadata['service_user']
     runtime=(base/remote['private_dir'].replace('{user}',owner)/'authorized_keys').resolve()
     active=False
-    with (endpoint.parent/'key-enrollment.lock').open('a') as lock:
+    lockpath=endpoint.parent/'key-enrollment.lock'
+    mode=stat.S_IMODE(source.stat().st_mode) if source.exists() else int(str(config.get('annotation_file_mode','0600')),8)
+    try:
+        lockfd=os.open(lockpath,os.O_CREAT|os.O_EXCL|os.O_RDWR,mode);os.fchmod(lockfd,mode)
+    except FileExistsError:lockfd=os.open(lockpath,os.O_RDWR)
+    with os.fdopen(lockfd,'a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX);append(source,public)
         if pwd.getpwnam(owner).pw_uid==os.getuid():
             prefix='restrict,port-forwarding,permitopen="127.0.0.1:'+str(int(metadata['http_port']))+'" '
