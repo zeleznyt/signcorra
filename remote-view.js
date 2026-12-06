@@ -86,7 +86,7 @@ window.addEventListener('message',async event=>{
 
 /** A presentation of the same original-numbered clip states, never a new store. */
 Object.assign(window.SIGNCORRA_TRANSPORT,{
-  mode:'advanced',reference:'',installed:false,pairs:null,
+  mode:'advanced',reference:'',installed:false,pairs:null,navigationTarget:null,navigationChain:Promise.resolve(),
   comparisons(){
     if(!this.pairs)this.pairs=Object.entries(catalog.batches).flatMap(([name,clips])=>clips.flatMap(clip=>sampledReferences(referenceChoices(catalog,clip)).map(ref=>({batch:name,source:clip.clip_id,reference:ref.clip_id,number:ref.number}))));
     return this.pairs;
@@ -105,16 +105,25 @@ Object.assign(window.SIGNCORRA_TRANSPORT,{
     if((value.rejected_numbers || []).includes(ref.number) || value.reviewed && !needsExpertReview(value))return 'no';
     return '';
   },
-  async navigateComparison(direction){
-    try{
+  navigateComparison(direction){
+    if(![-1,1].includes(direction))return this.navigationChain;
+    const pairs=this.comparisons();
+    const current=this.navigationTarget || {batch,source:item().clip_id,reference:this.reference};
+    let index=pairs.findIndex(pair=>pair.batch===current.batch && pair.source===current.source && pair.reference===current.reference);
+    if(index<0)index=pairs.findIndex(pair=>pair.batch===batch && pair.source===item().clip_id && pair.reference===this.reference);
+    const next=pairs[index+direction];if(!next)return this.navigationChain;
+    // Reserve the destination synchronously. A burst of key events advances
+    // from the latest requested destination instead of racing stale DOM state.
+    this.navigationTarget=next;
+    this.navigationChain=this.navigationChain.catch(()=>{}).then(async()=>{
       if(restoreContext?.edited)throw Error('Finish or close the recovery preview before navigating.');
       await save();if(Object.keys(dirtyClips).length)throw Error('Resolve pending edits before navigating.');
-      const pairs=this.comparisons(),index=pairs.findIndex(pair=>pair.batch===batch && pair.source===item().clip_id && pair.reference===this.reference),next=pairs[index+direction];
-      if(!next)return;
       this.reference=next.reference;
+      if(this.navigationTarget===next)this.navigationTarget=null;
       if(next.batch===batch && next.source===item().clip_id)render();else await loadBatch(next.batch,next.source);
       this.remember();
-    }catch(error){tell(error.message,true);}
+    }).catch(error=>{this.navigationTarget=null;tell(error.message,true);});
+    return this.navigationChain;
   },
   choose(decision){
     const ref=this.currentReference();if(!ref)return;
