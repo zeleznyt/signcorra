@@ -24,3 +24,10 @@ with tempfile.TemporaryDirectory(prefix='SignCorra-helper-') as tmp:
     assert 'already exists' in json.loads((folder/'status.json').read_text())['message']
     assert existing.read_text()=='synthetic file, never replace'
     print('PASS: frozen key-setup imports and existing-key overwrite protection')
+
+    (folder/'profile.json').write_text(json.dumps({'transport':'native','public_key':'invalid'}))
+    (folder/'launch.json').write_text(json.dumps({'action':'authorize_key'}))
+    result=subprocess.run([str(args.executable.resolve()),str(folder)],capture_output=True,timeout=15)
+    assert result.returncode==1
+    assert 'public key' in json.loads((folder/'status.json').read_text())['message']
+    print('PASS: frozen public-enrollment imports reject malformed identity before SSH')
