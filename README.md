@@ -4,7 +4,7 @@
 
 # SignCorra
 
-**Sign Correspondence Annotation Tool** · v0.3.2
+**Sign Correspondence Annotation Tool** · v0.3.3
 
 Compare dictionary-like video resources and record exact video correspondences.
 Built for reviewing lexical overlap in sign-language resources, including low-resource settings.

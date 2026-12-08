@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.3
 
 - Clear returns shown references to undecided. Selected No buttons appear red.
 - Space plays or pauses both videos in Simple mode.
