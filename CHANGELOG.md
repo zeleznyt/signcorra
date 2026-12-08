@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Clear returns shown references to undecided. Selected No buttons appear red.
+- Space plays or pauses both videos in Simple mode.
+
 ## 0.3.2
 
 - Compact the video buttons and color the Match all and No match group actions.

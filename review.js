@@ -469,6 +469,17 @@ window.addEventListener('pageshow',()=>{if(!closed)session?.start();});
 // Use plain arrows only in the review workspace; typing, media seeking, native
 // form selection, modifiers, key repeats and import dialogs keep their own keys.
 window.addEventListener('keydown',event=>{
+  if(event.key!==' ' || event.repeat || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)return;
+  if(event.target?.closest?.('button,input,textarea,select,summary,a,video,[contenteditable],dialog') || document.querySelector?.('dialog[open]'))return;
+  if($('mode').value!=='simple' || closed || closing || opening || recovering || !$('home').hidden)return;
+  if(remoteActive){
+    event.preventDefault();
+    $('remote-frame').contentWindow.postMessage({type:'signcorra:remote-play',session:remoteSessionId},location.origin);
+  }else if(data && !frameActive && !$('review').hidden){
+    event.preventDefault();$('play').click();
+  }
+});
+window.addEventListener('keydown',event=>{
   if(!['ArrowLeft','ArrowRight'].includes(event.key) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat)return;
   if(event.target?.closest?.('input,textarea,select,video,[contenteditable],[role="textbox"],[role="slider"],dialog'))return;
   if(remoteActive && !$('remote-panel').hidden && !document.querySelector?.('dialog[open]')){event.preventDefault();$('remote-frame').contentWindow.postMessage({type:'signcorra:remote-navigate',session:remoteSessionId,direction:event.key==='ArrowLeft'?-1:1},location.origin);return;}

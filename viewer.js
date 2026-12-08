@@ -426,13 +426,14 @@ function desktopChoices(numbers,decision) {
   const selected=new Set(numbers);
   for(const number of selected){
     full.delete(number);pending.delete(number);rejected.delete(number);
-    if(decision==='yes')full.add(number);else if(decision==='partial')pending.add(number);else rejected.add(number);
+    if(decision==='yes')full.add(number);else if(decision==='partial')pending.add(number);else if(decision==='no')rejected.add(number);
   }
   state().pending_numbers=(state().pending_numbers || []).filter(n=>!selected.has(n));
   state().matches={'0':[...full].sort((a,b)=>a-b).join(', ')};
   state().partial_matches=[...pending].sort((a,b)=>a-b).join(', ');
   state().rejected_numbers=[...rejected];
-  if(catalog.review_mode==='matching' || window.SIGNCORRA_TRANSPORT)syncSelectionFlags();
+  $('equivalent-0').value=state().matches['0'];
+  if(catalog.review_mode!=='expert')syncSelectionFlags();
   changed();highlights();
 }
 function togglePartial(number) {
@@ -487,22 +488,18 @@ function render() {
     const members=displayed.filter(ref=>ref.label===label), group=document.createElement('div'), heading=document.createElement('h3'), select=document.createElement('button'), clear=document.createElement('button'), grid=document.createElement('div');
     group.className='group';grid.className='grid';heading.textContent=groupTitle(label)+' · '+members.length+' signer references';
     select.textContent='Match all';select.className='group-match';clear.textContent='Clear';
-    function groupSelection(add) {try{
-      const index=0; active=0;
-      const values=new Set(selectionNumbers(decision,refs.length));
-      refs.filter(ref=>ref.label===label).forEach(ref=>values.delete(ref.number));
-      if(add)members.forEach(ref=>values.add(ref.number));
-      else{const groupNumbers=new Set(refs.filter(ref=>ref.label===label).map(ref=>ref.number));
-        decision.partial_matches=parseNumbers(decision.partial_matches || '',refs.length).filter(n=>!groupNumbers.has(n)).join(', ');
-        decision.rejected_numbers=[...new Set([...(decision.rejected_numbers || []),...groupNumbers])];}
-      setSelection(values);
+    function chooseGroup(choice){try{
+      active=0;
+      desktopChoices(members.map(ref=>ref.number),choice);
     }catch(error){tell(error.message,true);}}
-    select.onclick=()=>groupSelection(true);clear.onclick=()=>groupSelection(false);
+    select.onclick=()=>chooseGroup('yes');
+    clear.disabled=select.disabled=!members.length;
+    clear.onclick=()=>chooseGroup(null);
     if(catalog.review_mode!=='expert'){
       const reject=document.createElement('button');
       reject.textContent='No match';reject.className='group-reject';reject.title='Reject all shown signers in this reference group';
       reject.disabled=!members.length;
-      reject.onclick=()=>{try{desktopChoices(members.map(ref=>ref.number),'no');}catch(error){tell(error.message,true);}};
+      reject.onclick=()=>chooseGroup('no');
       const groupActions=document.createElement('span');
       groupActions.className='group-actions';
       groupActions.append(select,reject,clear);heading.append(groupActions);

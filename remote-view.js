@@ -227,6 +227,18 @@ window.addEventListener('message',event=>{
   else $(message.direction<0?'previous':'next').click();
 });
 
+window.addEventListener('message',event=>{
+  const transport=window.SIGNCORRA_TRANSPORT,message=event.data;
+  if(event.origin!==location.origin || event.source!==parent || message?.type!=='signcorra:remote-play' || message.session!==transport.id)return;
+  if(transport.mode==='simple' && transport.installed && !restoreContext && !document.querySelector('dialog[open]'))$('play').click();
+});
+window.addEventListener('keydown',event=>{
+  if(event.key!==' ' || event.repeat || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)return;
+  const transport=window.SIGNCORRA_TRANSPORT;
+  if(transport.mode!=='simple' || !transport.installed || restoreContext || document.querySelector('dialog[open]'))return;
+  if(event.target?.closest?.('button,input,textarea,select,summary,a,video,[contenteditable],dialog'))return;
+  event.preventDefault();$('play').click();
+},true);
 window.addEventListener('keydown',event=>{
   if(window.SIGNCORRA_TRANSPORT.mode!=='simple' || !['ArrowLeft','ArrowRight'].includes(event.key) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat || restoreContext || event.target?.closest?.('input,textarea,select,video,[contenteditable]'))return;
   event.preventDefault();event.stopImmediatePropagation();window.SIGNCORRA_TRANSPORT.navigateComparison(event.key==='ArrowLeft'?-1:1);
