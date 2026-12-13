@@ -171,6 +171,9 @@ Object.assign(window.SIGNCORRA_TRANSPORT,{
     saveNow.type='button';saveNow.textContent='Save now';
     saveNow.onclick=()=>$('retry').click();
     toolbar.append(saveNow);
+    const location=document.createElement('p');
+    location.id='remote-simple-location';location.className='hint';
+    toolbar.after(location);
     const extra=document.createElement('section');extra.id='remote-simple-extra';
     const question=document.createElement('h2');question.textContent='Do the source and reference videos show the same form of signing?';
     const choices=document.createElement('div');choices.className='remote-simple-choices';
@@ -185,7 +188,7 @@ Object.assign(window.SIGNCORRA_TRANSPORT,{
     const help=document.createElement('p');help.id='remote-simple-comment-help';help.className='hint';
     label.append(comment);extra.append(question,choices,status,context,label,help);$('main').after(extra);
     const style=document.createElement('style');style.textContent=`
-      #remote-simple-toolbar,#remote-simple-extra{display:none}body.remote-simple #remote-simple-toolbar{display:flex;padding:.6rem 1rem;flex-wrap:wrap;gap:.6rem}body.remote-simple #remote-simple-extra{display:block;max-width:1000px;margin:0 auto;padding:1rem}
+      #remote-simple-toolbar,#remote-simple-extra,#remote-simple-location{display:none}body.remote-simple #remote-simple-location{display:block;margin:0 1rem .5rem}body.remote-simple #remote-simple-toolbar{display:flex;padding:.6rem 1rem;flex-wrap:wrap;gap:.6rem}body.remote-simple #remote-simple-extra{display:block;max-width:1000px;margin:0 auto;padding:1rem}
       .remote-simple-choices{display:flex;justify-content:center;gap:1rem}.remote-simple-choices button{font-size:1.2rem;font-weight:bold;padding:.7rem 2rem}#remote-simple-extra>h2,#remote-simple-decision{text-align:center}#remote-simple-context{background:#edf3f5;padding:.7rem;border-radius:6px}
       #remote-simple-yes{border:3px solid #31985a}#remote-simple-yes.selected{background:#c9eed5}#remote-simple-no{border:3px solid #c74750}#remote-simple-no.selected{background:#ffd9dc}
       body.remote-simple>#desktop-tools,body.remote-simple>nav,body.remote-simple #source-comments,body.remote-simple #source-review,body.remote-simple #mark,body.remote-simple #sampling-note,body.remote-simple #reference-summary,body.remote-simple #main>section:nth-child(2)>h2,body.remote-simple #playback-status,body.remote-simple #groups .group>h3,body.remote-simple .video-actions,body.remote-simple .reference-comments{display:none!important}
@@ -210,6 +213,7 @@ Object.assign(window.SIGNCORRA_TRANSPORT,{
     document.body.classList.toggle('remote-simple',this.mode==='simple');
     if(this.mode==='simple')$('remote-simple-toolbar').append(this.playback);else this.playbackParent.insertBefore(this.playback,this.playbackAnchor);
     const ref=this.currentReference(),answer=this.decision(ref),pairs=this.comparisons(),index=pairs.findIndex(pair=>pair.batch===batch && pair.source===item().clip_id && pair.reference===this.reference);
+    $('remote-simple-location').textContent='Batch '+batch+' · Sample '+(current+1)+(ref?' · Reference '+ref.number:'');
     $('remote-simple-position').textContent='Comparison '+(index+1)+' / '+pairs.length;
     $('remote-simple-previous').disabled=index<=0;$('remote-simple-next').disabled=index>=pairs.length-1;
     $('remote-simple-yes').classList.toggle('selected',answer==='yes');$('remote-simple-no').classList.toggle('selected',answer==='no');

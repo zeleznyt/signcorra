@@ -157,6 +157,8 @@ def build_review(catalog, payloads, media_provider, output, *, title='Expert rev
         raise ValueError('Snapshot contains unknown source IDs')
     if not allow_incomplete and any(not states.get(item['clip_id'], {}).get('reviewed') for _, item in all_items):
         raise ValueError('Finish annotation before creating the final expert package')
+    sample_numbers = {item['clip_id']: index for items in catalog['batches'].values()
+                      for index, item in enumerate(items, 1)}
     pairs = []
     baselines = {}
     separate = []
@@ -182,6 +184,7 @@ def build_review(catalog, payloads, media_provider, output, *, title='Expert rev
             group = catalog.get('reference_groups', {}).get(reference['label'], {})
             pairs.append({'id': pair_id(source, reference['clip_id']), 'source': source,
                           'reference': reference['clip_id'], 'number': n, 'batch': batch,
+                          'sample_number': sample_numbers[source],
                           'source_labels': item['translation_raw'], 'reference_label': group.get('label', reference['label']),
                           'reference_group': reference['label'], 'reference_resource': reference.get('resource', ''), 'speaker': reference.get('speaker', 'unknown'),
                           'source_comment': state.get('notes', '')})
@@ -242,6 +245,8 @@ def build_matching(catalog,payloads,media_provider,output,*,source_ids=None,titl
     items={item['clip_id']:(batch,item) for batch,rows in catalog['batches'].items() for item in rows}
     chosen=list(items) if source_ids is None else list(source_ids)
     if not chosen or len(set(chosen))!=len(chosen) or set(chosen)-set(items):raise ValueError('Choose valid unique source IDs')
+    sample_numbers={item['clip_id']:index for rows in catalog['batches'].values()
+                    for index,item in enumerate(rows,1)}
     pairs=[];wanted={};baselines={};initial={}
     for source in chosen:
         batch,item=items[source];payload=snapshots.get(batch,{})
@@ -264,6 +269,7 @@ def build_matching(catalog,payloads,media_provider,output,*,source_ids=None,titl
             group=catalog.get('reference_groups',{}).get(ref['label'],{})
             identity=pair_id(source,ref['clip_id'])
             pair={'id':identity,'source':source,'reference':ref['clip_id'],'number':ref['number'],'batch':batch,
+                  'sample_number':sample_numbers[source],
                   'source_labels':item['translation_raw'],'reference_label':group.get('label',ref['label']),
                   'reference_group':ref['label'],'reference_resource':ref.get('resource',''),
                   'speaker':ref.get('speaker','unknown'),'source_comment':state.get('notes','')}

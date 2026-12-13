@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.6
+
+- Show the batch and sample identifiers below the Simple mode controls.
+
 ## 0.3.5
 
 - Add **Save now** to Simple mode for immediate saving without changing comparisons.

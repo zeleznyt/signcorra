@@ -203,6 +203,13 @@ function choosePair(identity,decision,comment){
 function updateNavigation(){
   $('jump-number').max=data.manifest.pairs.length;
   $('position').textContent='Comparison '+(position+1)+' / '+data.manifest.pairs.length;
+  const current=pair(),location=$('sample-location');
+  const parts=[];
+  if(current.batch)parts.push('Batch '+current.batch);
+  if(current.sample_number)parts.push('Sample '+current.sample_number);
+  else if(current.source)parts.push('Sample ID '+current.source);
+  if(current.number)parts.push('Reference '+current.number);
+  location.textContent=parts.join(' · ');location.hidden=!parts.length;
   $('previous').disabled=position===0;$('next').disabled=position===data.manifest.pairs.length-1;
 }
 function navigateNeighbor(direction){return navigate(position+direction);}
