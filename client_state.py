@@ -33,8 +33,9 @@ class ClientState:
     def reviewer(self, name):
         if not isinstance(name, str) or len(name) > 200:
             raise ValueError('Invalid reviewer')
-        self.data['reviewer'] = name
-        self.save()
+        if self.data.get('reviewer') != name:
+            self.data['reviewer'] = name
+            self.save()
 
     def connection(self, profile):
         if not isinstance(profile, dict) or set(profile)-self.PROFILE_FIELDS:

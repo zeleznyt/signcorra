@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.4
+
+- Recover unsent expert comments without restarting when a save fails.
+- Jump to any numbered comparison in Simple mode.
+
 ## 0.3.3
 
 - Clear returns shown references to undecided. Selected No buttons appear red.
