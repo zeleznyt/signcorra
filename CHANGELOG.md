@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.7
+
+- Move Save now to the Simple mode summary row.
+
 ## 0.3.6
 
 - Show the batch and sample identifiers below the Simple mode controls.
