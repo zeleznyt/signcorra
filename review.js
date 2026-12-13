@@ -384,6 +384,18 @@ async function exitWorkspace(){
 }
 $('yes').onclick=()=>choosePair(pair().id,'yes',$('comment').value);
 $('no').onclick=()=>choosePair(pair().id,'no',$('comment').value);
+$('save-now').onclick=async()=>{
+  if(!data || closed || closing || opening || recovering)return;
+  const button=$('save-now');
+  button.disabled=true;
+  try{
+    await flush();
+    tell('Saved on this computer.');
+  }catch(error){
+    $('recovery').hidden=false;
+    tell(error.message,true);
+  }finally{button.disabled=false;}
+};
 $('comment').oninput=()=>stageComment(pair().id,$('comment').value);
 $('jump-form').onsubmit=event=>{
   event.preventDefault();
