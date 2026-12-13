@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.5
+
+- Add **Save now** to Simple mode for immediate saving without changing comparisons.
+
 ## 0.3.4
 
 - Recover unsent expert comments without restarting when a save fails.

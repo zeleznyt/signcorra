@@ -167,6 +167,10 @@ Object.assign(window.SIGNCORRA_TRANSPORT,{
     const previous=document.createElement('button'),next=document.createElement('button'),position=document.createElement('strong');
     previous.id='remote-simple-previous';next.id='remote-simple-next';position.id='remote-simple-position';previous.textContent='← Previous';next.textContent='Next →';
     previous.onclick=()=>this.navigateComparison(-1);next.onclick=()=>this.navigateComparison(1);toolbar.append(previous,position,next);$('main').before(toolbar);
+    const saveNow=document.createElement('button');
+    saveNow.type='button';saveNow.textContent='Save now';
+    saveNow.onclick=()=>$('retry').click();
+    toolbar.append(saveNow);
     const extra=document.createElement('section');extra.id='remote-simple-extra';
     const question=document.createElement('h2');question.textContent='Do the source and reference videos show the same form of signing?';
     const choices=document.createElement('div');choices.className='remote-simple-choices';

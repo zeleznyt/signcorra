@@ -64,11 +64,14 @@ async function reviewWorkspaceTests(testExit=false){
  check(!elements.get('review').hidden && projects.one.progress.preferences.reviewer==='Expert','Start saves chosen identity and opens Simple');
  elements.get('yes').onclick();await tick();
  elements.get('comment').value='Simple comment';elements.get('comment').oninput();
+ await elements.get('save-now').onclick();
+ check(projects.one.progress.reviews.p1.comment==='Simple comment','Save now flushes a comment without navigation');
+ elements.get('comment').value='Simple comment with navigation';elements.get('comment').oninput();
  elements.get('jump-number').value='2';
  await elements.get('jump-form').onsubmit({preventDefault(){}});await tick();
  check(elements.get('position').textContent==='Comparison 2 / 2','Jump opens the selected comparison');
  elements.get('no').onclick();await tick();
- check(projects.one.progress.reviews.p1.comment==='Simple comment','Navigation flushes exact pair comment');
+ check(projects.one.progress.reviews.p1.comment==='Simple comment with navigation','Navigation flushes exact pair comment');
  elements.get('speed').value='0.5';elements.get('speed').onchange();await tick();
  elements.get('mode').value='advanced';await elements.get('mode').onchange();await tick();
  check(!elements.get('matching-panel').hidden && elements.get('review').hidden && elements.get('matching-frame').src.includes('project-one'),'Advanced mounts original matching page pinned to selected project');
