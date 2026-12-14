@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.9
+
+- Return keyboard focus to Simple review after using navigation controls.
+
 ## 0.3.8
 
 - Keep import actions and feedback visible, with a bulk choice for imported decisions and a close button.

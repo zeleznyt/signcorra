@@ -166,7 +166,14 @@ Object.assign(window.SIGNCORRA_TRANSPORT,{
     const toolbar=document.createElement('div');toolbar.id='remote-simple-toolbar';toolbar.className='controls';
     const previous=document.createElement('button'),next=document.createElement('button'),position=document.createElement('strong');
     previous.id='remote-simple-previous';next.id='remote-simple-next';position.id='remote-simple-position';previous.textContent='← Previous';next.textContent='Next →';
-    previous.onclick=()=>this.navigateComparison(-1);next.onclick=()=>this.navigateComparison(1);toolbar.append(previous,position,next);$('main').before(toolbar);
+    toolbar.tabIndex=-1;
+    for(const [button,direction] of [[previous,-1],[next,1]]){
+      button.onclick=()=>{
+        toolbar.focus({preventScroll:true});
+        return this.navigateComparison(direction);
+      };
+    }
+    toolbar.append(previous,position,next);$('main').before(toolbar);
     const saveNow=document.createElement('button');
     saveNow.type='button';saveNow.textContent='Save now';
     saveNow.onclick=()=>$('retry').click();

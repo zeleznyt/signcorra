@@ -408,13 +408,16 @@ $('jump-form').onsubmit=event=>{
   event.preventDefault();
   const input=$('jump-number'),number=Number(input.value);
   if(!data || !Number.isInteger(number) || number<1 || number>data.manifest.pairs.length)return;
+  $('review').focus({preventScroll:true});
   return navigate(number-1);
 };
-$('previous').onclick=()=>navigateNeighbor(-1);$('next').onclick=()=>navigateNeighbor(1);
+for(const [id,direction] of [['previous',-1],['next',1]]){
+  $(id).onclick=()=>{ $('review').focus({preventScroll:true});return navigateNeighbor(direction); };
+}
 $('next-pending').onclick=()=>{
   if(closed || closing || opening || recovering)return;
   const rows=data.manifest.pairs;
-  for(let offset=1;offset<=rows.length;offset++){const next=(position+offset)%rows.length;if(!review(rows[next].id).decision){navigate(next);return;}}
+  for(let offset=1;offset<=rows.length;offset++){const next=(position+offset)%rows.length;if(!review(rows[next].id).decision){$('review').focus({preventScroll:true});navigate(next);return;}}
   tell(data.manifest.purpose==='matching'?'Every comparison has a decision. You can export the results.':'Every comparison has a YES/NO decision. You can export the results.');
 };
 $('reviewer').oninput=updateReviewerControls;
