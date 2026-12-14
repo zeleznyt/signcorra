@@ -64,7 +64,13 @@ dialog{width:min(980px,95vw);max-height:92vh;overflow:auto;border:2px solid #163
 </dialog>
 <dialog id="remote-guide"><div class="actions"><h2>Remote setup instructions</h2><span class="grow"></span><button id="remote-guide-close">Back to connection setup</button></div><iframe id="remote-guide-frame" title="Remote setup instructions" src="about:blank" style="width:100%;height:65vh;border:0"></iframe></dialog>
 <dialog id="progress-import-dialog" style="width:min(1050px,95vw);max-height:90vh;overflow:auto;border:2px solid #163e4e;border-radius:10px">
-<h2>Preview imported progress</h2><p id="progress-import-summary"></p><p>Saved decisions are kept unless you explicitly choose imported values. Defer leaves that row unchanged. Your current annotator and view settings stay.</p>
-<p id="progress-import-message" role="status"></p><div id="progress-import-rows"></div>
-<div class="actions"><button id="apply-progress-import">Apply selected changes</button><button id="refresh-progress-preview">Refresh preview</button><button id="cancel-progress-import">Cancel</button></div>
+<div style="position:sticky;top:0;background:white;z-index:1;padding:.55rem 0">
+<div class="actions"><h2 style="margin:0">Preview imported progress</h2><span class="grow"></span><button id="close-progress-import" type="button" aria-label="Close import preview without applying" title="Close without applying">×</button></div>
+<p id="progress-import-summary"></p>
+<div class="actions">
+<button id="apply-progress-import" disabled>Apply selected changes</button><button id="import-all-progress" disabled>Use imported for all</button><button id="refresh-progress-preview" disabled>Refresh preview</button><button id="cancel-progress-import">Cancel</button>
+</div>
+<p id="progress-import-message" role="status" style="margin:.45rem 0 0"></p></div>
+<p>Use imported for all selects the imported value for every difference, including conflicts. Select Apply to save those choices. Defer leaves a row unchanged.</p>
+<div id="progress-import-rows"></div>
 </dialog><script src="/session.js"></script><script src="/review.js"></script><script src="/remote-setup-ui.js"></script></html>

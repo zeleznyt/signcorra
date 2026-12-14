@@ -532,7 +532,7 @@ window.addEventListener('keydown',event=>{
   else navigateNeighbor(direction);
 });
 
-let progressImportPlan=null,progressImportBusy=false;
+let progressImportPlan=null,progressImportBusy=false,progressImportApplying=false;
 const progressDialog=$('progress-import-dialog');
 function importMessage(text,error=false){$('progress-import-message').textContent=text;$('progress-import-message').classList.toggle('error',error);}
 function showProgressPlan(plan){
@@ -556,11 +556,12 @@ function showProgressPlan(plan){
     }
     section.append(columns,label);$('progress-import-rows').append(section);
   }
-  $('apply-progress-import').disabled=false;$('refresh-progress-preview').disabled=false;importMessage(changed.length?'Review the differences, then apply your choices.':'The imported evidence is already saved.');
+  $('apply-progress-import').disabled=!changed.length;$('import-all-progress').disabled=!changed.length;$('refresh-progress-preview').disabled=false;importMessage(changed.length?'Review the differences, then apply your choices.':'The imported evidence is already saved.');
 }
 async function previewProgress(body){
-  if(progressImportBusy)return;progressImportBusy=true;if(body.progress_text!==undefined)progressImportPlan=null;$('apply-progress-import').disabled=true;$('refresh-progress-preview').disabled=true;
-  if(!progressDialog.open)progressDialog.showModal();importMessage('Saving current work and preparing the preview…');
+  if(progressImportBusy)return;progressImportBusy=true;if(body.progress_text!==undefined)progressImportPlan=null;$('import-all-progress').disabled=true;$('apply-progress-import').disabled=true;$('refresh-progress-preview').disabled=true;
+  if(!progressDialog.open)progressDialog.showModal();
+  progressDialog.scrollTop=0;importMessage('Saving current work and preparing the preview…');
   try{await flush();const plan=await api('/api/progress-import/preview',{...body,project_id:data.manifest.project_id,reviewer:$('reviewer').value.trim()});showProgressPlan(plan);}
   catch(error){importMessage(error.message,true);}
   finally{progressImportBusy=false;}
@@ -571,18 +572,41 @@ $('progress-file').onchange=async()=>{
   try{if(file.size>20000000)throw Error('Choose an export JSON smaller than 20 MB');await previewProgress({progress_text:await file.text()});}
   catch(error){tell(error.message,true);}finally{$('progress-file').value='';}
 };
-$('cancel-progress-import').onclick=()=>progressDialog.close();
+function closeProgressImport(){
+  if(!progressImportApplying)progressDialog.close();
+}
+$('cancel-progress-import').onclick=closeProgressImport;
+$('close-progress-import').onclick=closeProgressImport;
+progressDialog.addEventListener('cancel',event=>{
+  if(progressImportApplying)event.preventDefault();
+});
+$('import-all-progress').onclick=()=>{
+  if(progressImportBusy || !progressImportPlan)return;
+  const choices=[...$('progress-import-rows').querySelectorAll('.progress-resolution')];
+  for(const select of choices)select.value='incoming';
+  importMessage('Selected imported values for '+choices.length+' differences. Apply selected changes to save.');
+};
 $('refresh-progress-preview').onclick=()=>{if(progressImportPlan)previewProgress({upload_sha256:progressImportPlan.upload_sha256});};
 $('apply-progress-import').onclick=async()=>{
   if(progressImportBusy || !progressImportPlan)return;
-  progressImportBusy=true;$('apply-progress-import').disabled=true;
+  const choices=[...document.querySelectorAll('.progress-resolution')];
+  const unresolved=choices.filter(select=>!select.value);
+  if(unresolved.length){
+    importMessage(unresolved.length+' conflict(s) need a choice. Select Keep saved, Use imported or Defer.',true);
+    unresolved[0].focus();
+    return;
+  }
+  progressImportBusy=progressImportApplying=true;
+  const controls=['apply-progress-import','import-all-progress','refresh-progress-preview','cancel-progress-import','close-progress-import'];
+  for(const id of controls)$(id).disabled=true;
+  importMessage('Applying selected changes…');
   try{
-    const resolutions={};document.querySelectorAll('.progress-resolution').forEach(select=>{if(!select.value)throw Error('Choose Keep saved, Use imported or Defer for every conflict.');resolutions[select.dataset.progressKey]=select.value;});
+    const resolutions=Object.fromEntries(choices.map(select=>[select.dataset.progressKey,select.value]));
     const result=await api('/api/progress-import/commit',{project_id:data.manifest.project_id,token:progressImportPlan.token,resolutions,reviewer:$('reviewer').value.trim()});
     detachMatching();data=await api('/api/project');position=preferences().position;render();progressDialog.close();
     tell('Progress imported.'+(result.deferred?.length?' Deferred rows are unchanged; the upload is preserved.':''));$('save-status').textContent=result.deferred?.length?'Imported · some rows deferred':'Progress imported';
   }catch(error){importMessage(error.message+' Refresh the preview if saved work changed.',true);}
-  finally{progressImportBusy=false;$('apply-progress-import').disabled=false;}
+  finally{progressImportBusy=progressImportApplying=false;for(const id of controls)$(id).disabled=false;}
 };
 
 function remoteFormProfile(){return {id:remoteProfileId || 'connection-'+Date.now().toString(36),name:$('remote-name').value.trim(),host:$('remote-host').value.trim(),username:$('remote-user').value.trim(),endpoint:$('remote-endpoint').value.trim(),key_path:$('remote-key').value.trim(),transport:$('remote-transport').value,connection_type:$('remote-type').value,auth_method:$('remote-auth').value,ssh_port:$('remote-ssh-port').value || '22',http_port:$('remote-http-port').value || '8787'};}

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.8
+
+- Keep import actions and feedback visible, with a bulk choice for imported decisions and a close button.
+
 ## 0.3.7
 
 - Move Save now to the Simple mode summary row.
